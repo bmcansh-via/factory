@@ -1,7 +1,8 @@
 # factory
 
-A Claude Code plugin with one skill, `factory`. It tells an agent how to run multi-stage work
-(spec, implement, verify, review, open PR, land) through three layers instead of one long thread.
+A cross-harness multi-agent pipeline with one skill, `factory` (Claude Code, Codex, Antigravity,
+Cursor, and T3 Code). It tells an agent how to run multi-stage work (spec, implement, verify,
+review, open PR, land) through three layers instead of one long thread.
 
 | Layer | Does |
 |---|---|
@@ -19,6 +20,20 @@ text is in [`skills/factory/SKILL.md`](skills/factory/SKILL.md).
 
 ## Install
 
+**Any harness (`.agents/skills/` — Antigravity, Codex, Cursor, Claude Code):**
+
+```sh
+npx skills add bmcreations/factory
+```
+
+For project-wide adoption with zero per-machine setup, install or vendor `skills/factory/` into
+your repository's `.agents/skills/factory/` (with `.claude/skills/factory -> ../../.agents/skills/factory`
+for Claude Code). For Antigravity global discovery, register `skills/` in `~/.gemini/config/skills.json`
+and run `bin/factory sync-tools --target antigravity --scope user --write` to link global `rules`
+and `skills.json` into T3 Code's Antigravity provider config.
+
+**Claude Code plugin:**
+
 ```sh
 claude plugin marketplace add bmcreations/factory
 claude plugin install factory@factory --scope user      # every project on this machine
@@ -26,17 +41,20 @@ claude plugin install factory@factory --scope user      # every project on this 
 
 For one repository, run the second command inside it with `--scope project`. That writes
 `enabledPlugins` to the repo's `.claude/settings.json`, so teammates are prompted to install it too.
-To check it loaded, start a session and ask which skills it has; `factory:factory` should be listed.
+To check it loaded, start a session and ask which skills it has; `factory` (or `factory:factory`)
+should be listed.
 
 ## Use it
 
 The skill loads when a task has several stages or needs more than one worker, or when the project
-has a `docs/pipeline.md`. A skill only loads when its description matches, so to make "start an
-orchestrator" the default, add a line to your `CLAUDE.md`, for example: *For a multi-stage task,
-follow the `factory` skill.*
+has a `factory.yml` or `docs/pipeline.md`. A skill only loads when its description matches, so to
+make "start an orchestrator" the default across all harnesses, add a line to your `AGENTS.md` and
+`CLAUDE.md` (and `.agents/rules/factory.md` with `trigger: always_on` for Antigravity), for example:
+*For a multi-stage task, follow the `factory` skill and `factory.yml`.*
 
-The orchestrator starts with `delegate_task` in T3 Code (workers are its children) or with the
-`Agent` tool in plain Claude Code.
+The orchestrator starts with `delegate_task` in T3 Code (any provider; workers are its children),
+the `Agent` tool in plain Claude Code, `spawn_agent` in plain Codex, or `invoke_subagent` in plain
+Antigravity.
 
 ## Configure it for a project
 
@@ -48,8 +66,8 @@ prefers prose can keep a `docs/pipeline.md` from
 [`stages-template.md`](skills/factory/references/stages-template.md) instead. Any stage may also
 declare plugins (skills, commands or tools) under `uses` without changing the stage's checks or
 gates; see [`plugins.md`](skills/factory/references/plugins.md) and the runnable Spec Kit example
-in [`docs/examples/speckit/`](docs/examples/speckit/). Model choice is per
-device, so the plugin ships only a shape for it:
+in [`docs/examples/speckit/`](docs/examples/speckit/). Model choice is per device (`~/.config/factory/roster.md`, falling back to `~/.claude/roster.md`),
+so `factory` ships only a shape for it:
 [`roster-template.md`](skills/factory/references/roster-template.md).
 
 Version 1 files still read, with a note, until v0.5.0; `bin/factory migrate` converts them.
@@ -71,6 +89,7 @@ behaviour and exit-code exceptions are in [`docs/cli.md`](docs/cli.md).
 | `scorecard`, `garden` | Keep the ramp log; report per-stage metrics and track edits to `factory.yml` |
 | `migrate` | Convert a version 1 file to version 2 |
 | `guard` | Print the rules the guard hook enforces |
+| `doctor`, `sync-tools` | Check and merge portable MCP and skill configs across Claude, Codex, Cursor, Antigravity, and T3 |
 
 The plugin also ships a `PreToolUse` guard hook that enforces a project's `never-edit`,
 `never-read` and `checkout` rules. It is a backstop against an agent's slip, not a security

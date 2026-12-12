@@ -1,7 +1,7 @@
 # Roster (per device)
 
-Put this in `~/.claude/roster.md` or the project's CLAUDE.md. Models and quotas differ per
-device, so the plugin ships only the shape.
+Put this in `~/.config/factory/roster.md` (falling back to `~/.claude/roster.md`) or the project's
+`AGENTS.md` / `CLAUDE.md`. Models and quotas differ per device, so `factory` ships only the shape.
 
 | Work | Model | Effort |
 |---|---|---|
