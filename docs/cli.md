@@ -1,6 +1,6 @@
 # The `factory` tool
 
-`bin/factory` is one Python file that checks and uses a `factory.yml`. It needs Python 3.10+, PyYAML and jsonschema. The skill does not need it.
+`bin/factory` is a Python CLI (backed by `lib/factory/`) that checks and uses a `factory.yml`. It needs Python 3.10+, PyYAML and jsonschema. The skill does not need it.
 
 ```sh
 python3 -m pip install --require-hashes -r requirements.txt   # PyYAML and jsonschema, pinned

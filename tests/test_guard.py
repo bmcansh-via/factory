@@ -930,7 +930,7 @@ class Shape(unittest.TestCase):
                 self.assertTrue((REPO / rel).is_file(), rel)
 
     def test_config_names_match_bin_factory(self):
-        tree = ast.parse((REPO / "bin" / "factory").read_text())
+        tree = ast.parse((REPO / "lib" / "factory" / "common.py").read_text())
         names = next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
                      and any(getattr(t, "id", None) == "CONFIG_NAMES" for t in node.targets))
         guard = ast.parse(GUARD.read_text())
@@ -954,11 +954,15 @@ class Shape(unittest.TestCase):
         self.assertEqual(top, {"json", "os", "sys"})
         # `factory derive` runs git through _git; `factory bench` runs git through _git_run and probes
         # through cmd_bench_probe; `factory guard` runs none.
-        factory = ast.parse((REPO / "bin" / "factory").read_text())
-        users = {fn.name for fn in ast.walk(factory) if isinstance(fn, ast.FunctionDef)
-                 and any(isinstance(n, ast.Name) and n.id == "subprocess" for n in ast.walk(fn))}
+        py_files = [REPO / "bin" / "factory", *sorted((REPO / "lib" / "factory").glob("*.py"))]
+        users = set()
+        for path in py_files:
+            tree = ast.parse(path.read_text())
+            users |= {fn.name for fn in ast.walk(tree) if isinstance(fn, ast.FunctionDef)
+                      and any(isinstance(n, ast.Name) and n.id == "subprocess" for n in ast.walk(fn))}
         self.assertEqual(users, {"_git", "_git_run", "cmd_bench_probe"})
-        guard_cmd = next(fn for fn in ast.walk(factory) if isinstance(fn, ast.FunctionDef) and fn.name == "cmd_guard")
+        guard_tree = ast.parse((REPO / "lib" / "factory" / "guard_cmd.py").read_text())
+        guard_cmd = next(fn for fn in ast.walk(guard_tree) if isinstance(fn, ast.FunctionDef) and fn.name == "cmd_guard")
         self.assertFalse({n.id for n in ast.walk(guard_cmd) if isinstance(n, ast.Name)}
                          & {"_git", "_git_run", "cmd_bench_probe", "subprocess"})
 

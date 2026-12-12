@@ -126,7 +126,9 @@ MORE = [
 class Globs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.factory = load_factory()
+        load_factory()
+        from factory import globs as globs_mod
+        cls.factory = globs_mod
 
     def check(self, rows):
         for glob, path, want in rows:
@@ -707,16 +709,17 @@ class ChangedFiles(Tmp):
     def test_git_that_hangs_exits_2(self):
         from unittest import mock
         factory = load_factory()
+        from factory import globs as globs_mod
         fake = self.dir / "bin"
         fake.mkdir()
         (fake / "git").write_text("#!/bin/sh\nexec /bin/sleep 5\n")
         (fake / "git").chmod(0o755)
-        with mock.patch.dict(os.environ, {"PATH": str(fake)}), mock.patch.object(factory, "GIT_TIMEOUT", 0.2):
+        with mock.patch.dict(os.environ, {"PATH": str(fake)}), mock.patch.object(globs_mod, "GIT_TIMEOUT", 0.2):
             with self.assertRaises(factory.FactoryError) as caught:
-                factory._git(["diff"])
+                globs_mod._git(["diff"])
         self.assertEqual(caught.exception.code, 2)
         self.assertIn("0.2s", str(caught.exception))
-        self.assertGreaterEqual(factory.GIT_TIMEOUT, 60)
+        self.assertGreaterEqual(globs_mod.GIT_TIMEOUT, 60)
 
     def test_git_errors_are_one_line(self):
         root = self.repo()
@@ -988,7 +991,7 @@ class Unchanged(Tmp):
         self.assertEqual(out, (FIXTURES / "ramp-v040" / "status.json").read_text())
 
     def test_no_fact_name_in_the_tool(self):
-        text = FACTORY.read_text()
+        text = "\n".join(p.read_text() for p in [FACTORY, *sorted((FACTORY.parent.parent / "lib" / "factory").glob("*.py"))])
         for name in ("touches_hotspot", "ui_change", "on_both_platforms"):
             self.assertNotIn(name, text)
 
