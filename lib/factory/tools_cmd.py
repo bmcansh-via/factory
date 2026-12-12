@@ -22,7 +22,7 @@ from .validate import json_path
 # --------------------------------------------------------------------------
 
 MCPS_NAMES = ("factory/mcps.yml", "factory/mcps.json", "mcps.yml", "mcps.json")
-TOOL_SYNC_TARGETS = ("claude", "codex", "cursor", "t3")
+TOOL_SYNC_TARGETS = ("claude", "codex", "cursor", "antigravity", "t3")
 _SECRET_VALUE_RE = re.compile(r"^(?:sk-|ghp_|gho_|xoxb-|AIza|figd_)", re.I)
 
 
@@ -190,10 +190,14 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     claude_names = _read_json_mcp_names((root / ".mcp.json", home / ".claude.json"))
     codex_names = _read_codex_mcp_names(root, home)
     cursor_names = _read_json_mcp_names((root / ".cursor/mcp.json", home / ".cursor/mcp.json"))
+    antigravity_names = _read_json_mcp_names(
+        (root / ".agents/mcp_config.json", home / ".gemini/config/mcp_config.json")
+    )
 
     skills_cfg = manifest.get("skills") or {}
     canonical_dir = root / skills_cfg.get("canonical_dir", ".agents/skills")
     skills_count = len(list(canonical_dir.glob("*/SKILL.md"))) if canonical_dir.is_dir() else 0
+    factory_skill_ok = (canonical_dir / "factory" / "SKILL.md").is_file()
     compat_symlinks: dict[str, str] = {}
     findings: list[str] = []
     for rel in skills_cfg.get("compat_symlinks") or []:
@@ -203,6 +207,27 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         if not ok:
             findings.append(f"missing skill compat path: {rel}")
 
+    t3_agy_links: dict[str, str] = {}
+    t3_agy_root = home / ".t3/userdata/providers/antigravity"
+    gemini_cfg = home / ".gemini/config"
+    if t3_agy_root.is_dir() and gemini_cfg.is_dir():
+        for inst_dir in sorted(p for p in t3_agy_root.iterdir() if p.is_dir()):
+            cfg_dir = inst_dir / "config"
+            if not cfg_dir.is_dir():
+                continue
+            for name in ("rules", "skills.json"):
+                src = gemini_cfg / name
+                if not src.exists():
+                    continue
+                dst = cfg_dir / name
+                ok = dst.is_symlink() or dst.exists()
+                key = f"{inst_dir.name}/config/{name}"
+                t3_agy_links[key] = "ok" if ok else "missing"
+                if not ok:
+                    findings.append(
+                        f"T3 Antigravity config missing {name}: {dst} (run `factory sync-tools --target antigravity --scope user --write`)"
+                    )
+
     mcp_rows: list[dict] = []
     for entry in _filter_mcps_by_platform(manifest["mcps"], platform):
         mid = entry["id"]
@@ -210,8 +235,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         c_ok = _mcp_configured(mid, claude_names)
         x_ok = _mcp_configured(mid, codex_names)
         u_ok = _mcp_configured(mid, cursor_names)
+        a_ok = _mcp_configured(mid, antigravity_names)
         req = bool(entry.get("required", False))
-        if req and (not binary_ok or not (c_ok or x_ok or u_ok)):
+        if req and (not binary_ok or not (c_ok or x_ok or u_ok or a_ok)):
             findings.append(f"required MCP {mid!r} is missing binary or not configured in any harness")
         mcp_rows.append(
             {
@@ -222,6 +248,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 "claude": c_ok,
                 "codex": x_ok,
                 "cursor": u_ok,
+                "antigravity": a_ok,
                 "fallback": entry.get("fallback", ""),
             }
         )
@@ -230,21 +257,26 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         "manifest": str(manifest_path),
         "platform": platform,
         "skills_count": skills_count,
+        "factory_skill": factory_skill_ok,
         "compat_symlinks": compat_symlinks,
+        "t3_antigravity_links": t3_agy_links,
         "mcps": mcp_rows,
         "findings": findings,
     }
     if args.json:
         print(json.dumps(report, indent=2))
     else:
-        print(f"Skills ({skills_count} in {skills_cfg.get('canonical_dir', '.agents/skills')}): {compat_symlinks}")
-        print(f"\n{'MCP':12s} {'Transport':9s} {'Bin':5s} {'Claude':7s} {'Codex':6s} {'Cursor':7s} Fallback")
+        print(f"Skills ({skills_count} in {skills_cfg.get('canonical_dir', '.agents/skills')}, factory={'ok' if factory_skill_ok else 'absent'}): {compat_symlinks}")
+        if t3_agy_links:
+            print(f"T3 Antigravity links: {t3_agy_links}")
+        print(f"\n{'MCP':12s} {'Transport':9s} {'Bin':5s} {'Claude':7s} {'Codex':6s} {'Cursor':7s} {'Agy':5s} Fallback")
         for row in mcp_rows:
             print(
                 f"{row['id']:12s} {row['transport']:9s} {'ok' if row['binary_ok'] else 'miss':5s} "
                 f"{'yes' if row['claude'] else 'no':7s} "
                 f"{'yes' if row['codex'] else 'no':6s} "
                 f"{'yes' if row['cursor'] else 'no':7s} "
+                f"{'yes' if row['antigravity'] else 'no':5s} "
                 f"{row['fallback']}"
             )
     return FINDINGS if findings else OK
@@ -278,6 +310,10 @@ def cmd_sync_tools(args: argparse.Namespace) -> int:
             dest = (home / ".cursor/mcp.json") if args.scope == "user" else (root / ".cursor/mcp.json")
             existing = dest.read_text(encoding="utf-8") if dest.is_file() else ""
             updated = _merge_json_mcp_file(existing, entries)
+        elif target == "antigravity":
+            dest = (home / ".gemini/config/mcp_config.json") if args.scope == "user" else (root / ".agents/mcp_config.json")
+            existing = dest.read_text(encoding="utf-8") if dest.is_file() else ""
+            updated = _merge_json_mcp_file(existing, entries)
         else:
             dest = (home / ".codex/config.toml") if args.scope == "user" else (root / ".codex/config.toml")
             existing = dest.read_text(encoding="utf-8") if dest.is_file() else ""
@@ -289,6 +325,27 @@ def cmd_sync_tools(args: argparse.Namespace) -> int:
             dest.write_text(updated, encoding="utf-8")
         status = "WRITTEN" if (args.write and changed) else ("WOULD WRITE (dry-run)" if changed else "UNCHANGED")
         print(f"[{target}] {status}: {dest}")
+
+        if target == "antigravity" and args.scope == "user":
+            t3_agy_root = home / ".t3/userdata/providers/antigravity"
+            gemini_cfg = home / ".gemini/config"
+            if t3_agy_root.is_dir() and gemini_cfg.is_dir():
+                for inst_dir in sorted(p for p in t3_agy_root.iterdir() if p.is_dir()):
+                    cfg_dir = inst_dir / "config"
+                    if not cfg_dir.is_dir():
+                        continue
+                    for name in ("rules", "skills.json"):
+                        src = gemini_cfg / name
+                        if not src.exists():
+                            continue
+                        dst = cfg_dir / name
+                        if dst.is_symlink() or dst.exists():
+                            continue
+                        if args.write:
+                            dst.symlink_to(src)
+                            print(f"[antigravity] LINKED: {dst} -> {src}")
+                        else:
+                            print(f"[antigravity] WOULD LINK (dry-run): {dst} -> {src}")
     return OK
 
 

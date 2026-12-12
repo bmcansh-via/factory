@@ -117,6 +117,60 @@ class TestDoctorAndSyncTools(unittest.TestCase):
             rc_bad, _, _ = run("sync-tools", "--target", "nope", "--root", str(root), "--home", str(home))
             self.assertEqual(rc_bad, 2)
 
+    def test_antigravity_sync_and_t3_config_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root, home = self._setup_project(tmp)
+            (root / ".agents/skills/factory").mkdir(parents=True)
+            (root / ".agents/skills/factory/SKILL.md").write_text("---\nname: factory\n---\n")
+
+            # Set up global ~/.gemini/config/{rules,skills.json} and an unlinked T3 Antigravity dir
+            gemini_cfg = home / ".gemini/config"
+            (gemini_cfg / "rules").mkdir(parents=True)
+            (gemini_cfg / "skills.json").write_text('{"entries": []}\n')
+            t3_cfg = home / ".t3/userdata/providers/antigravity/abc123/config"
+            t3_cfg.mkdir(parents=True)
+
+            # Doctor reports missing T3 Antigravity symlinks (exit 1) and detects factory skill
+            rc_before, out_before, err_before = run(
+                "doctor", "--root", str(root), "--home", str(home), "--platform", "darwin", "--json",
+            )
+            self.assertEqual(rc_before, 1, err_before)
+            before = json.loads(out_before)
+            self.assertTrue(before["factory_skill"])
+            self.assertEqual(before["t3_antigravity_links"]["abc123/config/rules"], "missing")
+            self.assertEqual(before["t3_antigravity_links"]["abc123/config/skills.json"], "missing")
+
+            # Dry-run does not create symlinks or mcp_config.json
+            rc_dry, _, err_dry = run(
+                "sync-tools", "--target", "antigravity", "--scope", "user",
+                "--root", str(root), "--home", str(home), "--platform", "darwin",
+            )
+            self.assertEqual(rc_dry, 0, err_dry)
+            self.assertFalse((t3_cfg / "rules").exists())
+            self.assertFalse((gemini_cfg / "mcp_config.json").exists())
+
+            # Write merges MCPs into ~/.gemini/config/mcp_config.json and symlinks rules + skills.json
+            rc_w, _, err_w = run(
+                "sync-tools", "--target", "antigravity", "--scope", "user",
+                "--root", str(root), "--home", str(home), "--platform", "darwin", "--write",
+            )
+            self.assertEqual(rc_w, 0, err_w)
+            agy_mcp = json.loads((gemini_cfg / "mcp_config.json").read_text())
+            self.assertIn("designhub", agy_mcp["mcpServers"])
+            self.assertTrue((t3_cfg / "rules").is_symlink())
+            self.assertTrue((t3_cfg / "skills.json").is_symlink())
+
+            # Doctor is now clean (exit 0) and sees Antigravity MCP registration
+            rc_after, out_after, err_after = run(
+                "doctor", "--root", str(root), "--home", str(home), "--platform", "darwin", "--json",
+            )
+            self.assertEqual(rc_after, 0, err_after)
+            after = json.loads(out_after)
+            self.assertEqual(after["t3_antigravity_links"]["abc123/config/rules"], "ok")
+            self.assertEqual(after["t3_antigravity_links"]["abc123/config/skills.json"], "ok")
+            designhub = next(m for m in after["mcps"] if m["id"] == "designhub")
+            self.assertTrue(designhub["antigravity"])
+
 
 if __name__ == "__main__":
     unittest.main()
