@@ -155,11 +155,16 @@ class ExitCodes(Tmp):
 
     def test_1_output_that_does_not_validate(self):
         factory = load_factory()
-        factory.migrate_text = lambda text, data: text.replace("version: 1", "version: 2")
-        path = self.copy(V1_DEFAULT)
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            code = factory.main(["migrate", str(path), "--write"])
+        from factory import migrate as migrate_mod
+        orig = migrate_mod.migrate_text
+        migrate_mod.migrate_text = lambda text, data: text.replace("version: 1", "version: 2")
+        try:
+            path = self.copy(V1_DEFAULT)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = factory.main(["migrate", str(path), "--write"])
+        finally:
+            migrate_mod.migrate_text = orig
         self.assertEqual(code, 1)
         self.assertIn("[gates-moved]", err.getvalue())
         self.assertIn("does not validate as version 2; file left unchanged", err.getvalue())
@@ -167,23 +172,32 @@ class ExitCodes(Tmp):
 
     def test_1_output_that_does_not_parse(self):
         factory = load_factory()
-        factory.migrate_text = lambda text, data: text + "]\n"
-        path = self.copy(V1_DEFAULT)
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            code = factory.main(["migrate", str(path), "--write"])
+        from factory import migrate as migrate_mod
+        orig = migrate_mod.migrate_text
+        migrate_mod.migrate_text = lambda text, data: text + "]\n"
+        try:
+            path = self.copy(V1_DEFAULT)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = factory.main(["migrate", str(path), "--write"])
+        finally:
+            migrate_mod.migrate_text = orig
         self.assertEqual(code, 1)
         self.assertIn("the migrated text does not parse; file left unchanged", err.getvalue())
         self.assertEqual(path.read_text(), V1_DEFAULT.read_text())
 
     def test_1_output_that_changes_content(self):
         factory = load_factory()
-        real = factory.migrate_text
-        factory.migrate_text = lambda text, data: real(text, data).replace("implementation starts", "work starts")
-        path = self.copy(V1_DEFAULT)
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            code = factory.main(["migrate", str(path), "--write"])
+        from factory import migrate as migrate_mod
+        real = migrate_mod.migrate_text
+        migrate_mod.migrate_text = lambda text, data: real(text, data).replace("implementation starts", "work starts")
+        try:
+            path = self.copy(V1_DEFAULT)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                code = factory.main(["migrate", str(path), "--write"])
+        finally:
+            migrate_mod.migrate_text = real
         self.assertEqual(code, 1)
         self.assertIn("does not hold the same content", err.getvalue())
 
