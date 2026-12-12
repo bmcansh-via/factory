@@ -117,7 +117,7 @@ stage becomes ready, a gate waits or resolves, or `--external` signals complete 
 
 ## Status
 
-Version 0.4.11. A small role-play check, run on 0.1.0 (Sonnet, no tools, no user-level instructions,
+Version 0.4.12. A small role-play check, run on 0.1.0 (Sonnet, no tools, no user-level instructions,
 5 runs per arm, 3 scenarios, with and without the skill text) found the skill changes behaviour:
 under "skip the ceremony" pressure the main session started one orchestrator and kept review in 5 of
 5 runs against 0 of 5 without the skill, and after two failed attempts it re-scoped without a third
