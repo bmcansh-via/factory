@@ -31,7 +31,7 @@ stderr. Output and exit codes are unchanged. A write with a float in an integer 
 ## Commands
 
 ```sh
-factory scorecard [--policy FILE] [--state-dir DIR] init [--step N]
+factory scorecard [--policy FILE] [--state-dir DIR] init [--step N] [--model M --role R [--require-bench]]
 factory scorecard ... record --task ID [--config PATH] [--status completed|failed|aborted]
     [--findings N --worst none|nit|minor|major|blocker] [--overridden] [--stamp-file PATH ...]
     [--note TEXT]
@@ -43,9 +43,9 @@ factory scorecard ... record --task ID [--config PATH] [--status completed|faile
     [--strike STAGE=N ...] [--wake STAGE=N ...] [--role-model ROLE=MODEL ...]
     [--review-finding PASS:CATEGORY:SEVERITY:COUNT ...]
 factory scorecard ... amend SEQ --set FIELD=VALUE [--set ...] --reason TEXT
-factory scorecard ... status [--json]
-factory scorecard ... promote [--approved-by NAME]
-factory scorecard ... demote  [--approved-by NAME]
+factory scorecard ... status [--model M --role R | --all] [--json]
+factory scorecard ... promote [--approved-by NAME] [--model M --role R]
+factory scorecard ... demote  [--approved-by NAME] [--model M --role R]
 ```
 
 - `record` starts the log at the policy's `start_step` (default `min_step`, else 0) when none exists, refuses a task id that is already recorded
@@ -169,6 +169,20 @@ entries that replace the whole list; an empty value clears it).
 - Each changed map or list is stored whole, so a later amend builds on the earlier one.
 - `stages` cannot be added to a task record. Stage keys are checked against the record's own
   `stages`; `amend` takes no `--config`.
+
+## Candidate `(model, role)` ramps
+
+Pass `--model M --role R` to `init`, `status`, `promote` or `demote` to track an independent ramp
+for one candidate model in one role without disturbing the global ramp (`ramp-step.yml`):
+
+- Candidate `step` events carry `model` and `role` in `ramp-log.yml`; their streaks count only
+  non-aborted task records matching that `(model, role)` after the candidate's last step event.
+- Pass `--require-bench` to `init` (or set `require_bench: true` in the ramp policy) to require a
+  passing `bench` verdict for `(model, role)` in `ramp-log.yml` before the candidate can enter a
+  live ramp (see [`bench.md`](bench.md)).
+- `status --all` prints the global ramp alongside every initialized candidate ramp.
+- When `demote.needs_human: false`, `record` and `amend` also auto-demote an initialized candidate
+  ramp whose `(model, role)` hits the bad streak.
 
 ## Policy
 

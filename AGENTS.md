@@ -1,8 +1,8 @@
 # AGENTS.md
 
 This repo is a Claude Code plugin. Its product is `skills/factory/SKILL.md`, the templates and
-default `factory.yml` next to it, and `bin/factory`, a single-file Python tool that validates and
-uses a `factory.yml`. The tool depends on PyYAML and jsonschema only.
+default `factory.yml` next to it, and `bin/factory` (backed by the `lib/factory/` Python package),
+a tool that validates and uses a `factory.yml`. The tool depends on PyYAML and jsonschema only.
 
 ## Rules for changes
 
@@ -13,9 +13,9 @@ uses a `factory.yml`. The tool depends on PyYAML and jsonschema only.
 - Keep `SKILL.md` short enough to read in one pass. Move reference material to `references/`.
 - A rule that tells agents what to do goes in as a recipe (what the output is, in order), not as
   a list of prohibitions.
-- `bin/factory` stays one file, Python 3.10+, with no dependency beyond `requirements.txt`. Exit
-  codes: 0 clean, 1 findings, 2 usage/IO/parse, 3 unsupported version. A new command gets tests
-  for each exit code it can return.
+- `bin/factory` is a thin executable launcher for `lib/factory/`, Python 3.10+, with no dependency
+  beyond `requirements.txt`. Exit codes: 0 clean, 1 findings, 2 usage/IO/parse, 3 unsupported
+  version. A new command gets tests for each exit code it can return.
 - `hooks/guard.py` runs on every matched tool call under whatever `python3` is on PATH: it stays
   standard library only and Python 3.9 compatible, and parses no YAML. A key it reads from the
   compiled rules is added to `factory guard --json` in the same change.

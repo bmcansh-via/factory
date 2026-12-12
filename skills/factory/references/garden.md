@@ -15,7 +15,8 @@ carry no stage data, so they are never in a row.
 ## Commands
 
 ```sh
-factory garden [--policy FILE] [--state-dir DIR] [--config PATH] [--json]
+factory garden [--policy FILE] [--state-dir DIR] [--config PATH] [--model M [--role R]] [--json]
+factory garden [PARENT FLAGS] models [--role ROLE] [--model M ...]
 factory garden [PARENT FLAGS] propose --stage S --finding KEY:KIND --edit-file FILE \
     --metric KEY:NAME --direction up|down --target X --min-runs N --by NAME [--note TEXT]
 factory garden [PARENT FLAGS] mark ID applied|kept|reverted|withdrawn --by NAME [--note TEXT]
@@ -30,6 +31,11 @@ The parent flags (`--policy`, `--state-dir`, `--config`, `--json`) go before the
   applied. Task records and other projects' run records are counted in the header and nowhere else.
 - Stage-to-role and `on_fail` come from the config given here, not from the one each record was
   made with.
+- `--model M` (with optional `--role R`) on the base table filters run records to runs where `M`
+  participated (or filled `R`), so live-run findings can be sliced by model post-integration.
+- `garden models [--role ROLE] [--model M ...]` compares live-run metrics (`runs`, `stop_rate`,
+  `fix_rounds`, `override_rate`, `wake_ups`, and finding count under `--policy`) across models;
+  when two `--model` flags are given (`incumbent` then `candidate`), it also prints their delta.
 - The table (`garden` with no subcommand) takes no lock and writes nothing. With no log it prints `no records`, exits 0, and the
   state dir is still absent afterwards. With a log that holds no run record for the project it
   prints `no run records for <project> (N task, M other projects)` and exits 0; `--json` then has

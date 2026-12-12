@@ -8,7 +8,8 @@
     {"$ref": "#/$defs/record"},
     {"$ref": "#/$defs/amend"},
     {"$ref": "#/$defs/improvement"},
-    {"$ref": "#/$defs/improvementMark"}
+    {"$ref": "#/$defs/improvementMark"},
+    {"$ref": "#/$defs/bench"}
   ],
   "$defs": {
     "seq": {"type": "integer", "minimum": 1},
@@ -64,7 +65,9 @@
         "from": {"type": ["integer", "null"], "minimum": 0},
         "to": {"type": "integer", "minimum": 0},
         "reason": {"type": "string"},
-        "by": {"type": "string"}
+        "by": {"type": "string"},
+        "model": {"type": "string", "minLength": 1},
+        "role": {"$ref": "#/$defs/id"}
       }
     },
     "record": {
@@ -190,6 +193,34 @@
         "applied_sha256": {"$ref": "#/$defs/sha256"},
         "verdict": {"type": "object"},
         "by": {"type": "string", "minLength": 1},
+        "note": {"type": "string"}
+      }
+    },
+    "bench": {
+      "description": "A recorded offline benchmark verdict comparing a candidate model against an incumbent for a role.",
+      "type": "object",
+      "required": ["seq", "ts", "kind", "project", "suite", "candidate", "incumbent", "role", "verdict", "wins", "losses", "ties"],
+      "additionalProperties": false,
+      "properties": {
+        "seq": {"$ref": "#/$defs/seq"},
+        "ts": {"$ref": "#/$defs/ts"},
+        "kind": {"const": "bench"},
+        "project": {"type": "string", "minLength": 1},
+        "suite": {"type": "string", "minLength": 1},
+        "candidate": {"type": "string", "minLength": 1},
+        "incumbent": {"type": "string", "minLength": 1},
+        "role": {"$ref": "#/$defs/id"},
+        "verdict": {"enum": ["pass", "fail", "inconclusive"]},
+        "wins": {"type": "integer", "minimum": 0},
+        "losses": {"type": "integer", "minimum": 0},
+        "ties": {"type": "integer", "minimum": 0},
+        "tasks": {"type": "integer", "minimum": 1},
+        "probe_pass_candidate": {"type": "integer", "minimum": 0},
+        "probe_pass_incumbent": {"type": "integer", "minimum": 0},
+        "judge_model": {"type": "string", "minLength": 1},
+        "manifest_sha256": {"$ref": "#/$defs/sha256"},
+        "package_sha256": {"$ref": "#/$defs/sha256"},
+        "factory_version": {"type": "string", "minLength": 1},
         "note": {"type": "string"}
       }
     }

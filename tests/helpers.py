@@ -1,9 +1,12 @@
+import contextlib
+import io
 import subprocess
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 FACTORY = REPO / "bin" / "factory"
+LIB = REPO / "lib"
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 DEFAULT = REPO / "skills" / "factory" / "references" / "factory.default.yml"
 V1_DEFAULT = FIXTURES / "v1" / "default.yml"  # the default as v0.3.0 shipped it
@@ -32,8 +35,26 @@ def default_minus_hand_edits():
     return "".join(out)
 
 
+def _cli_main():
+    if str(LIB) not in sys.path:
+        sys.path.insert(0, str(LIB))
+    from factory.cli import main
+    return main
+
+
 def run(*args, cwd=None, env=None):
-    """Run bin/factory and return (exit code, stdout, stderr)."""
+    """Run bin/factory and return (exit code, stdout, stderr).
+
+    Runs in-process when cwd and env are default so the full suite executes in seconds;
+    uses a real subprocess whenever cwd or env is specified."""
+    if cwd is None and env is None:
+        out, err = io.StringIO(), io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = _cli_main()([*map(str, args)])
+        except SystemExit as exc:
+            code = exc.code if isinstance(exc.code, int) else 1
+        return code, out.getvalue(), err.getvalue()
     proc = subprocess.run(
         [sys.executable, str(FACTORY), *map(str, args)],
         capture_output=True,

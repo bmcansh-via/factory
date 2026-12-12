@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Factory — Run Matrix &amp; Replay</title>
+<style>
+  :root {
+    --paper: #f6f4ef;
+    --fg: #1f1e1b;
+    --fg-muted: #726e65;
+    --fg-soft: #a8a399;
+    --card-bg: #ffffff;
+    --lane-bg: #efede7;
+    --bdr: #e3dfd6;
+    --bdr-soft: #ebe8e0;
+    --ok: #15803d;
+    --ok-bg: #edf7f0;
+    --warn: #d97706;
+    --warn-tint: #fcf6ec;
+    --bad: #dc2626;
+    --bad-tint: #fef2f2;
+    --act: #4f46e5;
+    --act-bg: #eef2ff;
+    --sans: var(--font-sans, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif);
+    --mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; font-family: var(--sans); color: var(--fg); -webkit-font-smoothing: antialiased; }
+  .shell { width: 100%; background: var(--paper); color: var(--fg); padding: 16px; border-radius: var(--radius, 14px); border: 1px solid var(--bdr); }
+  .hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--fg); color: var(--paper); display: grid; place-items: center; font-family: var(--mono); font-size: 11px; font-weight: 800; flex-shrink: 0; text-transform: uppercase; }
+  .brand-title { font-size: 13.5px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.15; }
+  .brand-sub { font-family: var(--mono); font-size: 9.5px; color: var(--fg-muted); line-height: 1.2; }
+  .seg-tabs { display: inline-flex; background: var(--lane-bg); border: 1px solid var(--bdr); border-radius: 9px; padding: 2.5px; gap: 2px; }
+  .seg-tab { border: 0; background: transparent; color: var(--fg-muted); font-family: var(--sans); font-size: 11.5px; font-weight: 600; padding: 4.5px 11px; border-radius: 6.5px; cursor: pointer; transition: all 0.16s ease; }
+  .seg-tab.active { background: var(--card-bg); color: var(--fg); box-shadow: 0 1px 2px rgba(31,30,27,0.08); }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .kpi { background: var(--card-bg); border: 1px solid var(--bdr); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 1px 2px rgba(31,30,27,0.03); }
+  .kpi-label { font-size: 9.5px; font-weight: 600; color: var(--fg-muted); display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .kpi-val { font-size: 17px; font-weight: 750; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .kpi-sub { font-family: var(--mono); font-size: 8.5px; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi.alert { border-color: color-mix(in srgb, var(--bad) 35%, var(--bdr)); background: color-mix(in srgb, var(--bad-tint) 55%, var(--card-bg)); }
+  .kpi.warn { border-color: color-mix(in srgb, var(--warn) 35%, var(--bdr)); background: color-mix(in srgb, var(--warn-tint) 70%, var(--card-bg)); }
+  .kpi-tag { font-family: var(--mono); font-size: 7.5px; font-weight: 700; padding: 1px 4.5px; border-radius: 4px; text-transform: uppercase; }
+  .kpi-tag.bad { background: var(--bad-tint); color: var(--bad); }
+  .kpi-tag.warn { background: var(--warn-tint); color: var(--warn); }
+  .kpi-tag.ok { background: var(--ok-bg); color: var(--ok); }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 10px; }
+  .fpill { font-family: var(--mono); font-size: 9.5px; font-weight: 600; color: var(--fg-muted); background: var(--card-bg); border: 1px solid var(--bdr); border-radius: 999px; padding: 3.5px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s ease; }
+  .fpill:hover { border-color: var(--fg-muted); color: var(--fg); }
+  .fpill.active { background: var(--fg); color: var(--paper); border-color: var(--fg); }
+  .fdot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .matrix-box { background: var(--card-bg); border: 1px solid var(--bdr); border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(31,30,27,0.04); }
+  .matrix-scroll { max-height: 365px; overflow-y: auto; scrollbar-width: thin; }
+  table.matrix { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.matrix thead th { position: sticky; top: 0; z-index: 4; background: var(--lane-bg); border-bottom: 1px solid var(--bdr); font-family: var(--mono); font-size: 8.5px; font-weight: 700; color: var(--fg-muted); text-transform: lowercase; padding: 7px 2px; text-align: center; }
+  table.matrix thead th.col-run { text-align: left; padding-left: 10px; width: 31%; }
+  table.matrix thead th.col-res { text-align: right; padding-right: 10px; width: 13%; }
+  table.matrix tbody tr { border-bottom: 1px solid var(--bdr-soft); cursor: pointer; transition: background 0.12s ease; }
+  table.matrix tbody tr:last-child { border-bottom: 0; }
+  table.matrix tbody tr:hover { background: #faf8f4; }
+  table.matrix tbody td { padding: 6px 2px; text-align: center; vertical-align: middle; }
+  table.matrix tbody td.col-run { text-align: left; padding-left: 10px; padding-right: 6px; }
+  table.matrix tbody td.col-res { text-align: right; padding-right: 10px; font-family: var(--mono); font-size: 9px; color: var(--fg-muted); white-space: nowrap; }
+  .run-row-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .seq-num { font-family: var(--mono); font-size: 9px; font-weight: 700; color: var(--fg-muted); flex-shrink: 0; }
+  .run-name { font-size: 10.5px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run-sub { font-family: var(--mono); font-size: 8px; color: var(--fg-soft); margin-top: 1px; display: flex; align-items: center; gap: 5px; }
+  .cell { display: inline-flex; align-items: center; justify-content: center; position: relative; width: 24px; height: 20px; border-radius: 5.5px; font-family: var(--mono); font-size: 8.5px; font-weight: 700; }
+  .cell.ok { background: var(--ok-bg); color: var(--ok); }
+  .cell.loop { background: var(--warn-tint); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); }
+  .cell.miss { background: var(--bad-tint); color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent); }
+  .cell.skip { background: var(--lane-bg); color: var(--fg-soft); }
+  .cell.none { color: #d6d2c8; font-weight: 400; }
+  .wake-pip { position: absolute; top: -2.5px; right: -2.5px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); border: 1.5px solid var(--card-bg); }
+  .lab-pip { position: absolute; bottom: -2px; right: -2px; width: 5.5px; height: 5.5px; border-radius: 50%; border: 1px solid var(--card-bg); }
+  .lab-dot { width: 5.5px; height: 5.5px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .lab-claude { background: #d97757; }
+  .lab-gemini { background: #3b82f6; }
+  .lab-openai { background: #10b981; }
+  .lab-other { background: var(--fg-soft); }
+  .res-pill { display: inline-block; padding: 1.5px 5.5px; border-radius: 5px; font-size: 8.5px; font-weight: 700; }
+  .res-pill.bad { background: var(--bad-tint); color: var(--bad); }
+  .res-pill.warn { background: var(--warn-tint); color: var(--warn); }
+  .res-pill.ok { background: var(--lane-bg); color: var(--fg-muted); }
+  .matrix-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; background: var(--lane-bg); border-top: 1px solid var(--bdr); font-size: 9px; color: var(--fg-muted); }
+  .m-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+  .m-legend span { display: inline-flex; align-items: center; gap: 3.5px; }
+  .empty-box { padding: 28px 16px; text-align: center; color: var(--fg-muted); font-size: 12px; }
+  .m-matrix-list { display: none; flex-direction: column; gap: 7px; }
+  .m-run-card { background: var(--card-bg); border: 1px solid var(--bdr); border-radius: 10px; padding: 9px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+  .m-run-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .m-dots { display: flex; flex-wrap: wrap; gap: 4px; }
+  .view-hidden { display: none !important; }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; margin-bottom: 8px; }
+  .run-picker { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+  .select { font-family: var(--mono); font-size: 10.5px; color: var(--fg); background: var(--card-bg); border: 1px solid var(--bdr); border-radius: 8px; padding: 5px 8px; flex: 1 1 160px; min-width: 0; max-width: 265px; }
+  .btn { font-family: var(--sans); font-size: 11px; font-weight: 600; color: var(--fg); background: var(--card-bg); border: 1px solid var(--bdr); border-radius: 8px; padding: 5px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .btn:hover:not(:disabled) { border-color: var(--fg-muted); }
+  .btn:disabled { opacity: 0.35; cursor: default; }
+  .btn.dark { background: var(--fg); color: var(--card-bg); border-color: var(--fg); border-radius: 999px; padding: 5px 11px; }
+  .btn.speed { font-family: var(--mono); font-size: 10px; padding: 5px 7px; color: var(--fg-muted); }
+  .run-meta { font-size: 10px; color: var(--fg-muted); display: flex; align-items: center; gap: 6px; }
+  .scrub-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .scrub-track { flex: 1; height: 4px; background: var(--bdr); border-radius: 999px; position: relative; cursor: pointer; overflow: hidden; }
+  .scrub-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: var(--act); border-radius: 999px; transition: background 0.25s ease; }
+  .scrub-fill.done { background: var(--ok); }
+  .scrub-fill.wait { background: var(--warn); }
+  .scrub-label { font-family: var(--mono); font-size: 9px; color: var(--fg-muted); min-width: 44px; text-align: right; }
+  .canvas { position: relative; display: flex; flex-direction: column; gap: 15px; width: 100%; }
+  svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+  .wire-path { fill: none; stroke: var(--bdr); stroke-width: 1.15; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: stroke 0.28s var(--ease), opacity 0.28s var(--ease); }
+  .wire-path.vis { opacity: 0.72; }
+  .wire-path.act-read { stroke: var(--act); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.95; animation: dashFlow 0.7s linear infinite; }
+  .wire-path.act-write { stroke: var(--act); stroke-width: 1.85; opacity: 1; }
+  .wire-path.act-wait { stroke: var(--warn); stroke-width: 1.75; stroke-dasharray: 5 4; opacity: 1; animation: dashFlow 0.85s linear infinite; }
+  .wire-path.loop-arc { stroke: var(--warn); stroke-width: 1.45; stroke-dasharray: 4 3; opacity: 0.85; }
+  .wire-path.loop-arc.act-loop { stroke: var(--warn); stroke-width: 1.9; opacity: 1; animation: dashFlow 0.6s linear infinite; }
+  .wire-path.miss { stroke: var(--bad); stroke-width: 1.3; stroke-dasharray: 4 3; opacity: 0.75; }
+  @keyframes dashFlow { to { stroke-dashoffset: -18; } }
+  .lane { position: relative; z-index: 2; display: grid; grid-template-columns: 52px 1fr; gap: 8px; align-items: stretch; background: var(--lane-bg); border: 1px solid var(--bdr-soft); border-radius: 13px; padding: 10px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.65); }
+  .lane-id { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 3px; }
+  .avatar { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; }
+  .avatar.you { background: #ea580c; }
+  .avatar.fac { background: linear-gradient(135deg, #f97316, #ea580c); }
+  .avatar.har { background: #18181b; }
+  .lane-name { font-size: 10.5px; font-weight: 700; line-height: 1.15; }
+  .lane-role { font-size: 8.5px; color: var(--fg-muted); line-height: 1.15; }
+  .grid-row { display: grid; gap: 6px; align-items: stretch; }
+  .harness-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; align-items: stretch; }
+  .spacer { min-height: 1px; }
+  .you-card { background: var(--card-bg); border: 1px solid var(--bdr); border-radius: 10px; padding: 7px; display: flex; flex-direction: column; gap: 3px; min-height: 74px; box-shadow: 0 1px 2px rgba(31,30,27,0.04); transition: all 0.25s var(--ease); }
+  .you-card.done { background: var(--warn-tint); border-color: color-mix(in srgb, var(--warn) 18%, var(--bdr)); }
+  .you-card.waiting { border: 1.5px solid var(--warn); background: var(--card-bg); transform: translateY(-1px); animation: waitPulse 1.8s ease-in-out infinite; }
+  @keyframes waitPulse { 0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 15%, transparent); } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--warn) 25%, transparent); } }
+  .you-card.queued { background: color-mix(in srgb, var(--card-bg) 52%, transparent); border-color: var(--bdr-soft); opacity: 0.55; }
+  .you-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .you-kicker { font-size: 8.5px; font-weight: 600; color: var(--warn); display: inline-flex; align-items: center; gap: 3px; line-height: 1.1; }
+  .you-kicker::before { content: ""; width: 4.5px; height: 4.5px; border-radius: 50%; background: var(--warn); flex-shrink: 0; }
+  .you-card.queued .you-kicker { color: var(--fg-muted); }
+  .you-card.queued .you-kicker::before { background: var(--fg-muted); }
+  .you-title { font-size: 10px; font-weight: 650; line-height: 1.2; }
+  .you-sub { font-size: 8.5px; color: var(--fg-muted); line-height: 1.2; }
+  .cta-pill { margin-top: auto; align-self: flex-start; background: var(--fg); color: var(--card-bg); font-family: var(--sans); font-size: 8.5px; font-weight: 600; padding: 3px 8px; border-radius: 999px; border: 0; cursor: pointer; white-space: nowrap; }
+  .cta-pill.hidden { display: none; }
+  .chk { width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; font-size: 8.5px; font-weight: 700; flex-shrink: 0; }
+  .chk.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .chk.wait { background: var(--warn); color: #fff; }
+  .chk.bad { background: var(--bad); color: #fff; }
+  .chk.act { background: transparent; border: 2px solid color-mix(in srgb, var(--act) 22%, transparent); border-top-color: var(--act); color: transparent; animation: spin 0.75s linear infinite; }
+  .chk.idle { background: transparent; border: 1.5px solid var(--bdr); color: var(--fg-muted); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .stage-card { background: var(--card-bg); border: 1px solid var(--bdr); border-radius: 10px; padding: 8px 7px 7px; display: flex; flex-direction: column; gap: 4px; min-height: 106px; box-shadow: 0 1px 3px rgba(31,30,27,0.045); cursor: pointer; transition: all 0.25s var(--ease); }
+  .stage-card:hover { border-color: var(--fg-muted); }
+  .stage-card.selected { border-color: var(--fg); }
+  .stage-card.active { border: 1.5px solid var(--act); box-shadow: 0 6px 16px color-mix(in srgb, var(--act) 15%, transparent), 0 0 0 2px color-mix(in srgb, var(--act) 14%, transparent); transform: translateY(-2px); opacity: 1; }
+  .stage-card.missed { border: 1.5px solid var(--bad); background: var(--bad-tint); opacity: 1; }
+  .stage-card.queued { background: color-mix(in srgb, var(--card-bg) 52%, transparent); opacity: 0.56; }
+  .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .icon-tile { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; flex-shrink: 0; }
+  .icon-tile svg { width: 11.5px; height: 11.5px; stroke-width: 2.1; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+  .stage-skill { font-family: var(--mono); font-size: 9.5px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+  .stage-label { font-size: 8px; color: var(--fg-muted); line-height: 1.15; white-space: nowrap; }
+  .stage-body { display: flex; flex-direction: column; gap: 3px; min-height: 30px; }
+  .hero-wrap { display: flex; align-items: baseline; gap: 3px; }
+  .live-text { font-family: var(--mono); font-size: 8px; color: var(--act); line-height: 1.2; }
+  .queued-text { font-size: 9px; color: var(--fg-muted); }
+  .hero-num { font-size: 14.5px; font-weight: 750; letter-spacing: -0.025em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .hero-unit { font-size: 8.5px; color: var(--fg-muted); white-space: nowrap; }
+  .lab-pill { display: inline-flex; align-items: center; gap: 3px; align-self: flex-start; font-family: var(--mono); font-size: 8px; font-weight: 600; color: var(--fg-muted); background: var(--lane-bg); border: 1px solid var(--bdr-soft); border-radius: 999px; padding: 1px 5px; white-space: nowrap; }
+  .led-row { margin-top: auto; display: flex; align-items: center; gap: 5px; }
+  .led-capsule { flex: 1; height: 9px; border-radius: 999px; background: color-mix(in srgb, var(--bdr) 62%, transparent); padding: 0 4px; display: flex; align-items: center; justify-content: space-between; position: relative; overflow: hidden; }
+  .led-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; border-radius: 999px; will-change: width; transition: background 0.25s ease; }
+  .led-fill.ok { background: color-mix(in srgb, var(--ok) 78%, transparent); }
+  .led-fill.warn { background: var(--warn); }
+  .led-fill.bad { background: var(--bad); }
+  .led-fill.act { background: var(--act); }
+  .led-dot { width: 3px; height: 3px; border-radius: 50%; background: rgba(255,255,255,0.78); position: relative; z-index: 2; }
+  .led-capsule.empty .led-dot { background: var(--fg-soft); }
+  .folder { position: relative; background: var(--card-bg); border: 1px solid var(--bdr); border-radius: 0 10px 10px 10px; padding: 8px 9px; margin-top: 7px; min-height: 70px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 1px 2px rgba(31,30,27,0.04); cursor: pointer; transition: all 0.25s var(--ease); }
+  .folder:hover { border-color: var(--fg-muted); }
+  .folder.selected { border-color: var(--fg); }
+  .folder::before { content: ""; position: absolute; top: -7px; left: -1px; width: 38px; height: 7px; background: var(--card-bg); border: 1px solid var(--bdr); border-bottom: 0; border-radius: 5px 5px 0 0; }
+  .folder.selected::before { border-color: var(--fg); }
+  .folder.empty { opacity: 0.54; }
+  .folder.writing { border: 1.5px solid var(--act); box-shadow: 0 4px 12px color-mix(in srgb, var(--act) 14%, transparent); transform: translateY(-1px); opacity: 1; }
+  .folder.writing::before { border-color: var(--act); border-width: 1.5px; }
+  .folder.alert { border-color: var(--bad); }
+  .folder.alert::before { border-color: var(--bad); }
+  .f-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .f-left { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .f-tag { font-family: var(--mono); font-size: 7px; font-weight: 700; padding: 1px 4px; border-radius: 3.5px; background: var(--act-bg); color: var(--act); flex-shrink: 0; }
+  .f-tag.dir { background: var(--warn-tint); color: var(--warn); }
+  .f-tag.pr { background: var(--ok-bg); color: var(--ok); }
+  .f-name { font-family: var(--mono); font-size: 9px; font-weight: 700; white-space: nowrap; }
+  .f-writes { font-size: 8.5px; font-weight: 600; color: var(--fg-muted); white-space: nowrap; }
+  .f-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+  .f-lines li { font-size: 9px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
+  .f-lines li.old { color: var(--fg-muted); }
+  .f-lines li::before { content: "• "; color: var(--act); font-weight: 700; }
+  .f-lines li.old::before { color: var(--fg-soft); }
+  .drawer { margin-top: 10px; background: var(--card-bg); border: 1px solid var(--bdr); border-radius: 11px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .drawer-title { font-size: 11px; font-weight: 700; }
+  .drawer-sub { font-size: 10px; color: var(--fg-muted); line-height: 1.4; }
+  .drawer-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+  .dpill { font-family: var(--mono); font-size: 9px; font-weight: 600; padding: 2.5px 7px; border-radius: 6px; border: 1px solid var(--bdr); background: var(--lane-bg); color: var(--fg); display: inline-flex; align-items: center; gap: 4px; }
+  .dpill.major, .dpill.blocker { border-color: color-mix(in srgb, var(--bad) 40%, var(--bdr)); color: var(--bad); background: var(--bad-tint); }
+  .dpill.minor { border-color: color-mix(in srgb, var(--warn) 40%, var(--bdr)); color: var(--warn); background: var(--warn-tint); }
+  .mobile-replay { display: none; }
+  .m-section { background: var(--lane-bg); border: 1px solid var(--bdr-soft); border-radius: 13px; padding: 10px; margin-bottom: 10px; }
+  .m-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .m-timeline { display: flex; flex-direction: column; gap: 8px; }
+  .m-step { display: flex; flex-direction: column; gap: 5px; }
+  .m-you-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--warn-tint); border: 1px solid color-mix(in srgb, var(--warn) 32%, var(--bdr)); border-radius: 9px; padding: 6px 9px; font-size: 10px; }
+  .m-you-chip.waiting { border: 1.5px solid var(--warn); background: var(--card-bg); }
+  .m-you-chip.queued { opacity: 0.55; background: var(--card-bg); border-color: var(--bdr-soft); }
+  .m-stage-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .m-harness-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 619px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .matrix-box { display: none; }
+    .m-matrix-list { display: flex; }
+    .desktop-replay { display: none; }
+    .mobile-replay { display: block; }
+    .select { max-width: none; }
+    .stage-card { min-height: 0; padding: 9px 10px; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="hdr">
+    <div class="brand">
+      <div class="brand-mark" id="brand-mark">F</div>
+      <div>
+        <div class="brand-title" id="brand-title">Factory</div>
+        <div class="brand-sub" id="hdr-sub"></div>
+      </div>
+    </div>
+    <div class="seg-tabs" role="tablist">
+      <button class="seg-tab active" id="tab-matrix" onclick="switchView('matrix')">Run Matrix</button>
+      <button class="seg-tab" id="tab-replay" onclick="switchView('replay')">Run Replay</button>
+    </div>
+  </div>
+
+  <div id="view-matrix">
+    <div class="kpis" id="kpi-strip"></div>
+    <div class="filters" id="filter-strip"></div>
+    <div class="matrix-box">
+      <div class="matrix-scroll">
+        <table class="matrix">
+          <thead><tr id="matrix-head"></tr></thead>
+          <tbody id="matrix-body"></tbody>
+        </table>
+      </div>
+      <div class="matrix-foot">
+        <div class="m-legend">
+          <span><span class="cell ok" style="width:16px;height:14px;font-size:7.5px">✓</span> pass</span>
+          <span><span class="cell loop" style="width:18px;height:14px;font-size:7.5px">2↺</span> fix loop</span>
+          <span><span class="cell miss" style="width:16px;height:14px;font-size:7.5px">!</span> bypassed</span>
+          <span><span class="cell skip" style="width:16px;height:14px;font-size:7.5px">↷</span> skip</span>
+          <span><i class="lab-dot" style="background:var(--warn)"></i> wake-up</span>
+        </div>
+        <span>Click any row to replay →</span>
+      </div>
+    </div>
+    <div class="m-matrix-list" id="m-matrix-list"></div>
+  </div>
+
+  <div id="view-replay" class="view-hidden">
+    <div class="topbar">
+      <div class="run-picker">
+        <button class="btn" onclick="switchView('matrix')">← Matrix</button>
+        <button class="btn" id="prev-btn" onclick="stepRun(1)" title="Older run">◀</button>
+        <select class="select" id="run-select" onchange="selectIndex(this.selectedIndex)"></select>
+        <button class="btn" id="next-btn" onclick="stepRun(-1)" title="Newer run">▶</button>
+        <button class="btn dark" id="play-btn" onclick="togglePlay()">▶ Play</button>
+        <button class="btn speed" id="speed-btn" onclick="toggleSpeed()">1×</button>
+      </div>
+      <div class="run-meta" id="run-meta"></div>
+    </div>
+    <div class="scrub-row">
+      <div class="scrub-track" id="scrub-track" onclick="scrubClick(event)"><div class="scrub-fill done" id="scrub-fill"></div></div>
+      <span class="scrub-label" id="scrub-label"></span>
+    </div>
+    <div class="desktop-replay">
+      <div class="canvas" id="canvas">
+        <svg class="wires" id="wires"></svg>
+        <div class="lane"><div class="lane-id"><div class="avatar you">Y</div><div class="lane-name">You</div><div class="lane-role">approver</div></div><div class="grid-row" id="lane-you"></div></div>
+        <div class="lane"><div class="lane-id"><div class="avatar fac">✦</div><div class="lane-name">Factory</div><div class="lane-role">stages</div></div><div class="grid-row" id="lane-factory"></div></div>
+        <div class="lane"><div class="lane-id"><div class="avatar har">H</div><div class="lane-name">Harness</div><div class="lane-role">state/</div></div><div class="harness-row" id="lane-harness"></div></div>
+      </div>
+    </div>
+    <div class="mobile-replay" id="mobile-view"></div>
+    <div class="drawer" id="drawer"></div>
+  </div>
+</div>
+
+<script>
+const DATA = __DATA_JSON__;
+
+const ICONS = {
+  compass: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+  search:  '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  file:    '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+  branch:  '<svg viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>',
+  swap:    '<svg viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+  code:    '<svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+  check:   '<svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+  layers:  '<svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+  shield:  '<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  eye:     '<svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+  pr:      '<svg viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>',
+  merge:   '<svg viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>',
+  circle:  '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg>',
+};
+
+const FOLDER_DEFS = [
+  { id: 'h-log',    tag: 'YML', tagCls: '',    name: 'ramp-log.yml' },
+  { id: 'h-rev',    tag: 'DIR', tagCls: 'dir', name: 'reviews/' },
+  { id: 'h-roster', tag: 'CFG', tagCls: '',    name: 'roster.yml' },
+  { id: 'h-prs',    tag: 'PR',  tagCls: 'pr',  name: 'prs/' },
+];
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+let currentView = 'matrix', activeFilter = 'all', runIdx = 0, speed = 1, phase = 'idle';
+let cols = [], activeIdx = -1, stageStartTs = 0, stageElapsed = 0, doneCount = 0;
+let approvedGates = new Set(), rafId = null, harnessState = null, prevHarnessWrites = {};
+let wireMap = {}, loopArcEl = null, packetEl = null, inspectedTarget = null;
+
+function init() {
+  const proj = DATA.project || 'factory';
+  document.title = `${proj} Factory — Run Matrix & Replay`;
+  document.getElementById('brand-mark').textContent = proj.slice(0, 2);
+  document.getElementById('brand-title').textContent = `${proj.charAt(0).toUpperCase() + proj.slice(1)} Factory`;
+  const seqRange = DATA.runs.length ? `seq ${DATA.runs[DATA.runs.length - 1].seq}–${DATA.runs[0].seq}` : 'no runs';
+  document.getElementById('hdr-sub').textContent = `${DATA.total_runs} runs · ${seqRange} · factory.yml ${DATA.factory_sha}`;
+
+  const sel = document.getElementById('run-select');
+  DATA.runs.forEach((r, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    const badge = r.status !== 'completed' ? ` [${r.status}]` : (r.total_findings ? ` (${r.total_findings}f)` : '');
+    opt.textContent = `#${r.seq} · ${r.clean_task}${badge}`;
+    sel.appendChild(opt);
+  });
+  if (!DATA.runs.length) document.getElementById('tab-replay').disabled = true;
+  renderMatrixView();
+  window.addEventListener('resize', () => {
+    if (currentView === 'replay' && DATA.runs.length) { rebuildWireGeometry(); updateWires(); }
+  });
+}
+
+function switchView(v, optIdx) {
+  if (v === 'replay' && !DATA.runs.length) return;
+  stopLoop();
+  currentView = v;
+  document.getElementById('tab-matrix').classList.toggle('active', v === 'matrix');
+  document.getElementById('tab-replay').classList.toggle('active', v === 'replay');
+  document.getElementById('view-matrix').classList.toggle('view-hidden', v !== 'matrix');
+  document.getElementById('view-replay').classList.toggle('view-hidden', v !== 'replay');
+  if (v === 'replay') {
+    if (typeof optIdx === 'number') runIdx = optIdx;
+    document.getElementById('run-select').selectedIndex = runIdx;
+    mountRun();
+  }
+}
+
+function matchesFilter(r) {
+  if (activeFilter === 'all') return true;
+  if (activeFilter === 'bypass') return r.bypassed_start || r.bypassed_review;
+  const f = DATA.findings.find((x, i) => `f_${i}` === activeFilter);
+  if (!f) return true;
+  if (f.key.startsWith('stage/')) {
+    const sid = f.key.slice(6);
+    if (f.kind === 'fail_rate') return (r.loops[sid] || 0) > 0;
+    if (f.kind === 'wake_ups') return (r.wake_ups[sid] || 0) > 0;
+    if (f.kind === 'strike_rate') return (r.strikes[sid] || 0) > 0;
+    if (f.kind === 'stop_rate') return r.status !== 'completed' && r.stage_reached === sid;
+    return r.stages.includes(sid);
+  }
+  if (f.key.startsWith('review/')) {
+    return r.categories.includes(f.key.slice(7));
+  }
+  return true;
+}
+
+function setFilter(f) { activeFilter = f; renderMatrixView(); }
+
+function cellHtml(r, sid) {
+  const ran = r.stages.includes(sid);
+  const skipped = r.skipped.includes(sid);
+  const loops = r.loops[sid] || 0;
+  const wakes = r.wake_ups[sid] || 0;
+  const missed = (sid === 'start' && r.bypassed_start) || (sid === 'review' && r.bypassed_review);
+  let cls = 'none', txt = '·';
+  if (missed) { cls = 'miss'; txt = '!'; }
+  else if (ran && loops > 0) { cls = 'loop'; txt = `${loops}↺`; }
+  else if (ran) { cls = 'ok'; txt = '✓'; }
+  else if (skipped) { cls = 'skip'; txt = '↷'; }
+  const wakePip = wakes > 0 ? `<span class="wake-pip" title="${wakes} wake-up(s)"></span>` : '';
+  const labPip = (sid === 'review' && ran && r.reviewer_lab) ? `<span class="lab-pip lab-${esc(r.reviewer_lab)}"></span>` : '';
+  return `<span class="cell ${cls}">${esc(txt)}${wakePip}${labPip}</span>`;
+}
+
+function renderMatrixView() {
+  const topFindings = DATA.findings.slice(0, 2);
+  const kpiCards = [
+    `<div class="kpi"><div class="kpi-label">Runs <span class="kpi-tag ok">${DATA.completed}/${DATA.total_runs} ok</span></div><div class="kpi-val">${DATA.total_runs}</div><div class="kpi-sub">${DATA.aborted} non-completed · window ${DATA.window}</div></div>`
+  ];
+  topFindings.forEach(f => {
+    const valStr = f.value == null ? `${f.k}/${f.n}` : (f.kind.endsWith('_rate') ? `${Math.round(f.value * 100)}%` : f.value.toFixed(2));
+    kpiCards.push(`<div class="kpi alert"><div class="kpi-label">${esc(f.key.replace(/^stage\//, '').replace(/^review\//, ''))} <span class="kpi-tag bad">finding</span></div><div class="kpi-val">${esc(valStr)}</div><div class="kpi-sub">${f.k}/${f.n} (${esc(f.threshold)})</div></div>`);
+  });
+  while (kpiCards.length < 3) {
+    kpiCards.push(`<div class="kpi"><div class="kpi-label">Findings <span class="kpi-tag ok">clean</span></div><div class="kpi-val">${DATA.findings.length}</div><div class="kpi-sub">${DATA.has_policy ? 'within thresholds' : 'no policy applied'}</div></div>`);
+  }
+  kpiCards.push(`<div class="kpi ${DATA.bypass_count ? 'warn' : ''}"><div class="kpi-label">Rule bypasses <span class="kpi-tag ${DATA.bypass_count ? 'warn' : 'ok'}">${DATA.bypass_count ? 'audit' : 'clean'}</span></div><div class="kpi-val">${DATA.bypass_count}</div><div class="kpi-sub">missing start or review</div></div>`);
+  document.getElementById('kpi-strip').innerHTML = kpiCards.join('');
+
+  const filterDefs = [{ id: 'all', label: `All runs (${DATA.total_runs})`, dot: null }];
+  DATA.findings.forEach((f, i) => {
+    filterDefs.push({ id: `f_${i}`, label: `${f.key.replace(/^stage\//, '').replace(/^review\//, '')} (${f.k}/${f.n})`, dot: f.kind === 'wake_ups' ? 'var(--warn)' : 'var(--bad)' });
+  });
+  if (DATA.bypass_count > 0) filterDefs.push({ id: 'bypass', label: `bypassed (${DATA.bypass_count})`, dot: 'var(--bad)' });
+  document.getElementById('filter-strip').innerHTML = filterDefs.map(f =>
+    `<button class="fpill ${activeFilter === f.id ? 'active' : ''}" onclick="setFilter('${f.id}')">${f.dot ? `<i class="fdot" style="background:${f.dot}"></i>` : ''}${esc(f.label)}</button>`
+  ).join('');
+
+  document.getElementById('matrix-head').innerHTML =
+    `<th class="col-run">run</th>` +
+    DATA.matrix_cols.map(c => `<th>${esc(DATA.stage_meta[c].short)}</th>`).join('') +
+    `<th class="col-res">outcome</th>`;
+
+  const filtered = DATA.runs.map((r, idx) => ({ r, idx })).filter(({ r }) => matchesFilter(r));
+  if (!filtered.length) {
+    document.getElementById('matrix-body').innerHTML = `<tr><td colspan="${DATA.matrix_cols.length + 2}" class="empty-box">No run records match this filter.</td></tr>`;
+    document.getElementById('m-matrix-list').innerHTML = `<div class="empty-box">No run records match this filter.</div>`;
+    return;
+  }
+
+  document.getElementById('matrix-body').innerHTML = filtered.map(({ r, idx }) => {
+    let resHtml = `<span class="res-pill ok">${r.prs.length ? `${r.prs.length} PR${r.prs.length>1?'s':''}` : esc(r.stage_reached || r.status)}</span>`;
+    if (r.status !== 'completed') resHtml = `<span class="res-pill bad">${esc(r.status)}</span>`;
+    else if (r.total_findings > 0) resHtml = `<span class="res-pill ${r.worst==='major'||r.worst==='blocker'?'bad':'warn'}">${r.total_findings}f · ${esc(r.worst)}</span>`;
+    return `
+      <tr onclick="switchView('replay', ${idx})">
+        <td class="col-run">
+          <div class="run-row-top"><span class="seq-num">#${r.seq}</span><span class="run-name">${esc(r.clean_task)}</span></div>
+          <div class="run-sub"><i class="lab-dot lab-${esc(r.builder_lab)}"></i><span>${esc(r.day)}</span>${r.cross_lab ? '<span>· cross-lab</span>' : ''}</div>
+        </td>
+        ${DATA.matrix_cols.map(sid => `<td>${cellHtml(r, sid)}</td>`).join('')}
+        <td class="col-res">${resHtml}</td>
+      </tr>
+    `;
+  }).join('');
+
+  document.getElementById('m-matrix-list').innerHTML = filtered.map(({ r, idx }) => `
+    <div class="m-run-card" onclick="switchView('replay', ${idx})">
+      <div class="m-run-head">
+        <div class="run-row-top"><span class="seq-num">#${r.seq}</span><span class="run-name">${esc(r.clean_task)}</span></div>
+        <span class="res-pill ${r.status!=='completed'?'bad':r.total_findings?'warn':'ok'}">${r.status!=='completed'?esc(r.status):r.total_findings?`${r.total_findings}f`:esc(r.day)}</span>
+      </div>
+      <div class="m-dots">${DATA.matrix_cols.filter(sid => r.stages.includes(sid) || r.skipped.includes(sid) || (sid==='start'&&r.bypassed_start) || (sid==='review'&&r.bypassed_review)).map(sid => cellHtml(r, sid)).join('')}</div>
+    </div>
+  `).join('');
+}
+
+function modelInfo(run, stageId) {
+  const m = DATA.stage_meta[stageId];
+  const models = run.models || {};
+  let raw = models[m.role] || (stageId === 'implement' ? (models['implementer.port'] || models['orchestrator']) : null) || models['orchestrator'];
+  if (!raw) return null;
+  const low = raw.toLowerCase();
+  let lab = 'other';
+  if (low.includes('claude') || low.includes('sonnet') || low.includes('opus') || low.includes('haiku') || low.includes('fable')) lab = 'claude';
+  else if (low.includes('gemini')) lab = 'gemini';
+  else if (low.includes('gpt') || low.includes('codex')) lab = 'openai';
+  const short = raw.replace(/^claude-/, '').replace(/^gemini-\d+-/, '').replace(/^gpt-[\d.]+-/, '').replace(/-\d+-\d+$/, '');
+  return { raw, short: short.slice(0, 10), lab };
+}
+
+function getColumns(run) {
+  const out = [], seen = new Set();
+  const add = (id, kind) => { if (!seen.has(id) && DATA.stage_meta[id]) { seen.add(id); out.push({ id, kind }); } };
+  if (run.bypassed_start && DATA.stage_meta['start']) add('start', 'missed');
+  run.stages.forEach(s => add(s, 'ran'));
+  run.skipped.forEach(s => add(s, 'skipped'));
+  if (run.bypassed_review && DATA.stage_meta['review']) {
+    const idx = out.findIndex(c => c.id === 'open-pr');
+    seen.add('review');
+    if (idx >= 0) out.splice(idx, 0, { id: 'review', kind: 'missed' });
+    else out.push({ id: 'review', kind: 'missed' });
+  }
+  return out.length > 7 ? out.filter(c => c.id !== 'research').slice(0, 7) : out;
+}
+
+function stageGatesFor(run, sid) {
+  return Object.entries(run.gates || {}).filter(([gid]) => DATA.gate_to_stage[gid] === sid);
+}
+
+function hasPauseGate(run, col) {
+  if (!col || col.kind !== 'ran') return false;
+  if (stageGatesFor(run, col.id).length > 0) return true;
+  if (((run.wake_ups || {})[col.id] || 0) > 0) return true;
+  return false;
+}
+
+function getYouSlotDef(run, c, idx, total) {
+  if (idx === 0) return { id: `you-${c.id}`, stageId: c.id, title: `Run #${run.seq}`, sub: run.models.orchestrator || 'orchestrator', cta: null, kind: 'start' };
+  const sg = stageGatesFor(run, c.id);
+  if (sg.length) return { id: `you-${c.id}`, stageId: c.id, title: sg[0][0], sub: sg[0][1].join(', '), cta: 'Approve gate', kind: 'gate' };
+  const wakes = (run.wake_ups || {})[c.id] || 0;
+  if (wakes > 0) return { id: `you-${c.id}`, stageId: c.id, title: `Unblock ${c.id}`, sub: `${wakes} wake-up${wakes>1?'s':''}`, cta: 'Continue', kind: 'gate' };
+  if (idx === total - 1 && run.status === 'completed') {
+    const needsMerge = run.prs.length > 0 && !run.stages.includes('land');
+    return { id: `you-${c.id}`, stageId: c.id, title: needsMerge ? 'Review & merge' : 'Done', sub: run.prs.length ? run.prs.slice(0,2).join(', ') : `#${run.seq}`, cta: needsMerge ? 'View PRs' : null, kind: needsMerge ? 'end_wait' : 'end_done' };
+  }
+  return null;
+}
+
+function computeHarnessUpTo(run, count) {
+  const h = { 'h-log': {writes:0, lines:[]}, 'h-rev': {writes:0, lines:[]}, 'h-roster': {writes:0, lines:[]}, 'h-prs': {writes:0, lines:[]} };
+  const models = Object.entries(run.models || {});
+  for (let i = 0; i < count && i < cols.length; i++) {
+    const col = cols[i];
+    if (col.kind !== 'ran') continue;
+    const m = DATA.stage_meta[col.id];
+    const writes = m ? m.writes : ['h-log'];
+    if (models.length && h['h-roster'].writes === 0) {
+      h['h-roster'].writes = models.length;
+      models.slice(0, 2).forEach(([k, v]) => h['h-roster'].lines.push(`${k}: ${v}`));
+    }
+    if (writes.includes('h-rev')) {
+      if (col.id === 'review' && run.review_findings.length) {
+        h['h-rev'].writes += run.total_findings;
+        run.review_findings.slice(0, 2).reverse().forEach(f => h['h-rev'].lines.unshift(`p${f.pass} ${f.category}: ${f.count} ${f.severity}`));
+      } else { h['h-rev'].writes++; h['h-rev'].lines.unshift(`${col.id}: clean`); }
+    }
+    if (writes.includes('h-prs')) {
+      h['h-prs'].writes += Math.max(1, run.prs.length || 1);
+      h['h-prs'].lines.unshift(run.prs.length ? run.prs.slice(0, 3).join(', ') : `${col.id} done`);
+    }
+    if (writes.includes('h-log')) {
+      const loops = (run.loops || {})[col.id] || 0;
+      h['h-log'].writes++;
+      h['h-log'].lines.unshift(loops ? `${col.id}: ${loops} loop${loops>1?'s':''}` : `${col.id} done`);
+    }
+  }
+  if (count >= cols.length && h['h-log'].writes === 0) {
+    h['h-log'].writes = 1; h['h-log'].lines = [`seq ${run.seq} · ${run.status}`, `${run.stages.length} stages`];
+  }
+  return h;
+}
+
+function stopLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = null; }
+
+function mountRun() {
+  stopLoop();
+  const run = DATA.runs[runIdx];
+  cols = getColumns(run);
+  phase = 'idle'; activeIdx = -1; doneCount = cols.length;
+  approvedGates = new Set(cols.map(c => c.id));
+  prevHarnessWrites = {};
+  inspectedTarget = { kind: 'run', id: run.seq };
+  document.getElementById('prev-btn').disabled = runIdx >= DATA.runs.length - 1;
+  document.getElementById('next-btn').disabled = runIdx <= 0;
+
+  const gridTpl = `repeat(${Math.max(1, cols.length)}, minmax(0, 1fr))`;
+  document.getElementById('lane-you').style.gridTemplateColumns = gridTpl;
+  document.getElementById('lane-factory').style.gridTemplateColumns = gridTpl;
+
+  document.getElementById('lane-you').innerHTML = cols.map((c, idx) => {
+    const def = getYouSlotDef(run, c, idx, cols.length);
+    if (!def) return `<div class="spacer"></div>`;
+    return `<div class="you-card" id="card-${esc(def.id)}" data-id="${esc(def.id)}"><div class="you-top"><span class="you-kicker" id="kicker-${esc(def.id)}"></span><span class="chk" id="chk-${esc(def.id)}"></span></div><div class="you-title">${esc(def.title)}</div><div class="you-sub">${esc(def.sub)}</div><button class="cta-pill hidden" id="cta-${esc(def.id)}" onclick="onGateClick('${esc(def.stageId)}','${esc(def.kind)}')">${esc(def.cta||'')}</button></div>`;
+  }).join('');
+
+  document.getElementById('lane-factory').innerHTML = cols.map(c => {
+    const m = DATA.stage_meta[c.id], mi = modelInfo(run, c.id);
+    const labHtml = mi ? `<span class="lab-pill"><i class="lab-dot lab-${esc(mi.lab)}"></i>${esc(mi.short)}</span>` : '';
+    return `<div class="stage-card" id="card-st-${esc(c.id)}" data-id="st-${esc(c.id)}" onclick="selectInspect('stage','${esc(c.id)}')"><div class="stage-head"><div class="icon-tile" style="background:${m.tint};color:${m.fg}">${ICONS[m.icon]||ICONS.circle}</div><span class="chk" id="chk-st-${esc(c.id)}"></span></div><div><div class="stage-skill">${esc(c.id)}</div><div class="stage-label">${esc(m.skill)}</div></div><div class="stage-body"><div class="hero-wrap" id="body-st-${esc(c.id)}"></div>${labHtml}</div><div class="led-row"><div class="led-capsule" id="cap-st-${esc(c.id)}"><div class="led-fill" id="fill-st-${esc(c.id)}"></div><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span></div></div></div>`;
+  }).join('');
+
+  document.getElementById('lane-harness').innerHTML = FOLDER_DEFS.map(fd =>
+    `<div class="folder" id="card-${fd.id}" data-id="${fd.id}" onclick="selectInspect('folder','${fd.id}')"><div class="f-head"><div class="f-left"><span class="f-tag ${fd.tagCls}">${fd.tag}</span><span class="f-name">${fd.name}</span></div><span class="f-writes" id="writes-${fd.id}">empty</span></div><ul class="f-lines" id="lines-${fd.id}"></ul></div>`
+  ).join('');
+
+  document.getElementById('mobile-view').innerHTML = `
+    <div class="m-section"><div class="m-head"><div class="avatar fac" style="width:20px;height:20px;font-size:9.5px">✦</div><div class="lane-name">Factory Flow</div><div class="lane-role" style="margin-left:auto">${cols.length} stages</div></div>
+      <div class="m-timeline">${cols.map((c, idx) => {
+        const m = DATA.stage_meta[c.id], mi = modelInfo(run, c.id), def = getYouSlotDef(run, c, idx, cols.length);
+        const youHtml = def ? `<div class="m-you-chip" id="m-you-${esc(def.stageId)}"><div><span class="you-kicker" id="m-kicker-${esc(def.stageId)}"></span> <strong>${esc(def.title)}</strong></div><button class="cta-pill hidden" id="m-cta-${esc(def.stageId)}" onclick="onGateClick('${esc(def.stageId)}','${esc(def.kind)}')">${esc(def.cta||'')}</button><span class="chk" id="m-chk-you-${esc(def.stageId)}"></span></div>` : '';
+        return `<div class="m-step">${youHtml}<div class="stage-card" id="m-card-st-${esc(c.id)}" onclick="selectInspect('stage','${esc(c.id)}')"><div class="m-stage-row"><div style="display:flex;align-items:center;gap:6px"><div class="icon-tile" style="background:${m.tint};color:${m.fg}">${ICONS[m.icon]||ICONS.circle}</div><span class="stage-skill">${esc(c.id)}</span>${mi?`<span class="lab-pill"><i class="lab-dot lab-${esc(mi.lab)}"></i>${esc(mi.short)}</span>`:''}</div><div style="display:flex;align-items:center;gap:6px"><span class="hero-unit" id="m-status-st-${esc(c.id)}"></span><span class="chk" id="m-chk-st-${esc(c.id)}"></span></div></div><div class="led-row"><div class="led-capsule" id="m-cap-st-${esc(c.id)}"><div class="led-fill" id="m-fill-st-${esc(c.id)}"></div><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span><span class="led-dot"></span></div></div></div></div>`;
+      }).join('')}</div>
+    </div>
+    <div class="m-section"><div class="m-head"><div class="avatar har" style="width:20px;height:20px;font-size:9.5px">H</div><div class="lane-name">Harness State</div></div>
+      <div class="m-harness-grid">${FOLDER_DEFS.map(fd => `<div class="folder" id="m-card-${fd.id}" onclick="selectInspect('folder','${fd.id}')"><div class="f-head"><div class="f-left"><span class="f-tag ${fd.tagCls}">${fd.tag}</span><span class="f-name">${fd.name}</span></div><span class="f-writes" id="m-writes-${fd.id}">empty</span></div><ul class="f-lines" id="m-lines-${fd.id}"></ul></div>`).join('')}</div>
+    </div>`;
+
+  updateAllStates(1);
+  requestAnimationFrame(() => { rebuildWireGeometry(); updateWires(); });
+}
+
+function roundedOrthPath(x1, y1, x2, y2) {
+  const midY = (y1 + y2) / 2, dx = x2 - x1;
+  if (Math.abs(dx) < 2) return `M ${x1} ${y1} L ${x2} ${y2}`;
+  const r = Math.min(8, Math.abs(dx) / 2, Math.abs(midY - y1) / 2);
+  const sx = dx > 0 ? 1 : -1, sy = y2 > y1 ? 1 : -1;
+  return `M ${x1} ${y1} L ${x1} ${midY - sy * r} Q ${x1} ${midY} ${x1 + sx * r} ${midY} L ${x2 - sx * r} ${midY} Q ${x2} ${midY} ${x2} ${midY + sy * r} L ${x2} ${y2}`;
+}
+
+function rebuildWireGeometry() {
+  const canvas = document.getElementById('canvas'), svg = document.getElementById('wires');
+  const cr = canvas.getBoundingClientRect();
+  if (cr.width === 0) return;
+  svg.setAttribute('viewBox', `0 0 ${cr.width} ${cr.height}`);
+  svg.innerHTML = ''; wireMap = {}; loopArcEl = null;
+  const run = DATA.runs[runIdx];
+  const makeWire = (key, fromId, toId) => {
+    if (wireMap[key]) return;
+    const a = canvas.querySelector(`[data-id="${fromId}"]`), b = canvas.querySelector(`[data-id="${toId}"]`);
+    if (!a || !b) return;
+    const ar = a.getBoundingClientRect(), br = b.getBoundingClientRect(), goingUp = br.top < ar.top;
+    const x1 = ar.left - cr.left + ar.width / 2, y1 = goingUp ? ar.top - cr.top : ar.bottom - cr.top;
+    const x2 = br.left - cr.left + br.width / 2, y2 = goingUp ? br.bottom - cr.top : br.top - cr.top;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', roundedOrthPath(x1, y1, x2, y2)); path.setAttribute('class', 'wire-path');
+    svg.appendChild(path); wireMap[key] = path;
+  };
+  cols.forEach((c, idx) => {
+    const def = getYouSlotDef(run, c, idx, cols.length);
+    if (def) makeWire(`you:${c.id}`, `st-${c.id}`, def.id);
+    const m = DATA.stage_meta[c.id];
+    (m.reads || []).forEach(t => makeWire(`r:${c.id}:${t}`, `st-${c.id}`, t));
+    (m.writes || []).forEach(t => makeWire(`w:${c.id}:${t}`, `st-${c.id}`, t));
+    if (c.kind === 'missed' && c.id === 'review') makeWire(`m:${c.id}:h-rev`, `st-${c.id}`, 'h-rev');
+  });
+  const totalLoops = Object.values(run.loops || {}).reduce((a, v) => a + v, 0);
+  if (totalLoops > 0) {
+    const implEl = canvas.querySelector('[data-id="st-implement"]');
+    const srcEl = canvas.querySelector('[data-id="st-review"]') || canvas.querySelector('[data-id="st-verify"]');
+    if (implEl && srcEl && implEl !== srcEl) {
+      const ir = implEl.getBoundingClientRect(), sr = srcEl.getBoundingClientRect();
+      const x1 = sr.left - cr.left + sr.width * 0.35, y1 = sr.top - cr.top + 2;
+      const x2 = ir.left - cr.left + ir.width * 0.65, y2 = ir.top - cr.top + 2, ctrlY = Math.min(y1, y2) - 22;
+      const arc = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      arc.setAttribute('d', `M ${x1} ${y1} Q ${(x1 + x2) / 2} ${ctrlY} ${x2} ${y2}`); arc.setAttribute('class', 'wire-path loop-arc');
+      svg.appendChild(arc); loopArcEl = arc;
+      const lbl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      lbl.setAttribute('x', String((x1 + x2) / 2)); lbl.setAttribute('y', String(ctrlY + 5));
+      lbl.setAttribute('text-anchor', 'middle'); lbl.setAttribute('fill', 'var(--warn)');
+      lbl.setAttribute('font-size', '9'); lbl.setAttribute('font-family', 'var(--mono)'); lbl.setAttribute('font-weight', '700');
+      lbl.textContent = `↺ ${totalLoops} fix loop${totalLoops > 1 ? 's' : ''}`;
+      svg.appendChild(lbl);
+    }
+  }
+  packetEl = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  packetEl.setAttribute('r', '3.5'); packetEl.setAttribute('fill', 'var(--act)'); packetEl.setAttribute('opacity', '0');
+  svg.appendChild(packetEl);
+}
+
+function updateWires(progress01 = 1) {
+  const run = DATA.runs[runIdx];
+  Object.values(wireMap).forEach(el => el.setAttribute('class', 'wire-path'));
+  let activeWritePath = null;
+  cols.forEach((c, idx) => {
+    const def = getYouSlotDef(run, c, idx, cols.length);
+    const isAct = phase === 'running' && idx === activeIdx, isPausedHere = phase === 'paused_gate' && idx === activeIdx, isDone = idx < doneCount;
+    const m = DATA.stage_meta[c.id];
+    if (def && wireMap[`you:${c.id}`]) {
+      const el = wireMap[`you:${c.id}`], isEndWait = def.kind === 'end_wait' && phase === 'idle';
+      if (isPausedHere || isEndWait) el.setAttribute('class', 'wire-path act-wait');
+      else if (isDone || idx === 0) el.setAttribute('class', 'wire-path vis');
+    }
+    if (c.kind === 'skipped') return;
+    if (isAct && c.kind === 'ran') {
+      (m.reads || []).forEach(t => wireMap[`r:${c.id}:${t}`]?.setAttribute('class', 'wire-path act-read'));
+      (m.writes || []).forEach((t, wi) => { const p = wireMap[`w:${c.id}:${t}`]; if (p) { p.setAttribute('class', 'wire-path act-write'); if (wi === 0) activeWritePath = p; } });
+    } else if (isDone && c.kind === 'ran') {
+      const firstW = (m.writes || [])[0];
+      if (firstW && wireMap[`w:${c.id}:${firstW}`]) wireMap[`w:${c.id}:${firstW}`].setAttribute('class', 'wire-path vis');
+    } else if (isDone && c.kind === 'missed' && wireMap[`m:${c.id}:h-rev`]) {
+      wireMap[`m:${c.id}:h-rev`].setAttribute('class', 'wire-path miss');
+    }
+  });
+  if (loopArcEl) {
+    const revIdx = cols.findIndex(c => c.id === 'review' || c.id === 'verify');
+    const showArc = doneCount > revIdx || (phase === 'running' && activeIdx === revIdx);
+    loopArcEl.setAttribute('class', showArc ? (phase === 'running' && activeIdx === revIdx ? 'wire-path loop-arc act-loop' : 'wire-path loop-arc') : 'wire-path');
+  }
+  if (packetEl) {
+    if (activeWritePath && phase === 'running') {
+      const len = activeWritePath.getTotalLength(), pt = activeWritePath.getPointAtLength(len * Math.min(1, Math.max(0, progress01)));
+      packetEl.setAttribute('cx', pt.x); packetEl.setAttribute('cy', pt.y); packetEl.setAttribute('opacity', '0.95');
+    } else packetEl.setAttribute('opacity', '0');
+  }
+}
+
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+function renderDrawer() {
+  const run = DATA.runs[runIdx], el = document.getElementById('drawer');
+  if (phase === 'paused_gate') {
+    el.innerHTML = `<div class="drawer-head"><span class="drawer-title" style="color:var(--warn)">Paused at human gate</span><span class="dpill minor">waiting for approval</span></div><div class="drawer-sub">Click the orange card's pill button above to approve and resume playback.</div>`;
+    return;
+  }
+  const t = inspectedTarget || { kind: 'run', id: run.seq };
+  if (t.kind === 'folder' && t.id === 'h-rev') {
+    const pills = run.review_findings.length ? run.review_findings.map(f => `<span class="dpill ${esc(f.severity)}">p${f.pass} · ${esc(f.category)} · ${f.count} ${esc(f.severity)}</span>`).join('') : `<span class="dpill">No itemized findings</span>`;
+    el.innerHTML = `<div class="drawer-head"><span class="drawer-title">reviews/ — ${run.total_findings} items (worst: ${esc(run.worst)})</span><span class="dpill">${esc(run.models['reviewer.routine'] || 'no routine reviewer')}</span></div><div class="drawer-pills">${pills}</div>`;
+  } else if (t.kind === 'folder' && t.id === 'h-prs') {
+    const pills = run.prs.length ? run.prs.map(p => `<span class="dpill">${esc(p)}</span>`).join('') : `<span class="dpill">No PRs cited</span>`;
+    el.innerHTML = `<div class="drawer-head"><span class="drawer-title">prs/ — ${run.prs.length} referenced</span><span class="dpill">reached: ${esc(run.stage_reached||'—')}</span></div><div class="drawer-pills">${pills}</div>`;
+  } else if (t.kind === 'folder' && t.id === 'h-roster') {
+    const pills = Object.entries(run.models || {}).map(([role, mod]) => `<span class="dpill"><i class="lab-dot lab-${esc(modelInfo(run, cols[0]?.id)?.lab || 'other')}"></i>${esc(role)}: ${esc(mod)}</span>`).join('') || `<span class="dpill">No models recorded</span>`;
+    el.innerHTML = `<div class="drawer-head"><span class="drawer-title">roster.yml — seq ${run.seq}</span></div><div class="drawer-pills">${pills}</div>`;
+  } else if (t.kind === 'stage') {
+    const sid = t.id, mi = modelInfo(run, sid);
+    const pills = [mi ? `<span class="dpill"><i class="lab-dot lab-${esc(mi.lab)}"></i>${esc(mi.raw)}</span>` : '', `<span class="dpill">loops: ${(run.loops||{})[sid]||0}</span>`, `<span class="dpill">wakes: ${(run.wake_ups||{})[sid]||0}</span>`].join('');
+    el.innerHTML = `<div class="drawer-head"><span class="drawer-title">Stage: ${esc(sid)} (${esc(DATA.stage_meta[sid].skill)})</span><div class="drawer-pills">${pills}</div></div><div class="drawer-sub">${esc(run.note || 'No additional note.')}</div>`;
+  } else {
+    const prPills = run.prs.slice(0,4).map(p => `<span class="dpill">${esc(p)}</span>`).join('');
+    el.innerHTML = `<div class="drawer-head"><span class="drawer-title">seq ${run.seq} — ${esc(run.task)}</span><div class="drawer-pills">${prPills}</div></div><div class="drawer-sub">${esc(run.note || 'Stages: ' + run.stages.join(' → '))}</div>`;
+  }
+}
+
+function selectInspect(kind, id) {
+  inspectedTarget = { kind, id };
+  document.querySelectorAll('.stage-card.selected, .folder.selected').forEach(n => n.classList.remove('selected'));
+  const target = kind === 'stage' ? document.getElementById(`card-st-${id}`) : document.getElementById(`card-${id}`);
+  if (target) target.classList.add('selected');
+  renderDrawer();
+}
+
+function updateAllStates(activeProgress01) {
+  const run = DATA.runs[runIdx];
+  harnessState = computeHarnessUpTo(run, doneCount);
+  const activeCol = (phase === 'running' && activeIdx >= 0) ? cols[activeIdx] : null;
+  const activeMeta = activeCol ? DATA.stage_meta[activeCol.id] : null;
+
+  document.getElementById('play-btn').textContent = phase === 'running' ? '⏸ Pause' : phase === 'paused_user' ? '▶ Resume' : phase === 'paused_gate' ? '↺ Reset' : '▶ Play';
+  document.getElementById('run-meta').innerHTML = `<span>${esc(run.ts)}Z</span><span>·</span><strong>${esc(phase==='paused_gate'?'Waiting on you':phase==='running'?`Running ${activeCol?.id}…`:run.status)}</strong>`;
+
+  const totalFrac = phase === 'idle' ? 1 : Math.min(1, (doneCount + (phase === 'running' ? activeProgress01 : 0)) / Math.max(1, cols.length));
+  const scrubFill = document.getElementById('scrub-fill');
+  scrubFill.style.width = `${(totalFrac * 100).toFixed(1)}%`;
+  scrubFill.className = 'scrub-fill ' + (phase === 'paused_gate' ? 'wait' : phase === 'idle' ? 'done' : '');
+  document.getElementById('scrub-label').textContent = `${Math.min(cols.length, doneCount)} / ${cols.length}`;
+
+  cols.forEach((c, idx) => {
+    const def = getYouSlotDef(run, c, idx, cols.length);
+    if (!def) return;
+    const isPausedHere = phase === 'paused_gate' && idx === activeIdx, isEndWait = def.kind === 'end_wait' && phase === 'idle';
+    const isDoneHere = (idx === 0) || (idx < doneCount && (!hasPauseGate(run, c) || approvedGates.has(c.id)) && !isEndWait);
+    let state = 'queued', kicker = 'Your step', chkCls = 'idle', chkTxt = '', showCta = false;
+    if (isPausedHere) { state = 'waiting'; kicker = 'Waiting on you'; chkCls = 'wait'; chkTxt = '●'; showCta = true; }
+    else if (isEndWait) { state = 'waiting'; kicker = 'Your step'; chkCls = 'wait'; chkTxt = '●'; showCta = true; }
+    else if (isDoneHere) { state = 'done'; kicker = 'Done by you'; chkCls = 'ok'; chkTxt = '✓'; }
+    const card = document.getElementById(`card-${def.id}`);
+    if (card) {
+      card.className = `you-card ${state}`; document.getElementById(`kicker-${def.id}`).textContent = kicker;
+      const chk = document.getElementById(`chk-${def.id}`); chk.className = `chk ${chkCls}`; chk.textContent = chkTxt;
+      document.getElementById(`cta-${def.id}`).className = `cta-pill ${showCta ? '' : 'hidden'}`;
+    }
+    const mCard = document.getElementById(`m-you-${def.stageId}`);
+    if (mCard) {
+      mCard.className = `m-you-chip ${state}`; document.getElementById(`m-kicker-${def.stageId}`).textContent = kicker;
+      document.getElementById(`m-cta-${def.stageId}`).className = `cta-pill ${showCta ? '' : 'hidden'}`;
+      const mChk = document.getElementById(`m-chk-you-${def.stageId}`); mChk.className = `chk ${chkCls}`; mChk.textContent = chkTxt; mChk.style.display = showCta ? 'none' : '';
+    }
+  });
+
+  cols.forEach((c, idx) => {
+    const m = DATA.stage_meta[c.id], loops = (run.loops || {})[c.id] || 0;
+    const isAct = (phase === 'running' || phase === 'paused_user') && idx === activeIdx, isQueued = idx >= doneCount && !isAct;
+    const isSel = inspectedTarget?.kind === 'stage' && inspectedTarget?.id === c.id;
+    let cardCls = isSel ? 'selected ' : '', chkCls = 'ok', chkTxt = '✓', bodyHtml = '', mStatus = 'OK', ledCls = 'ok', ledPct = 100;
+    if (isQueued) { cardCls += 'queued'; chkCls = 'idle'; chkTxt = ''; bodyHtml = `<span class="queued-text">Queued</span>`; mStatus = 'Queued'; ledPct = 0; }
+    else if (isAct) { cardCls += 'active'; chkCls = 'act'; chkTxt = ''; bodyHtml = `<span class="live-text">${esc(m.live)}</span>`; mStatus = m.live; ledCls = 'act'; ledPct = Math.round(easeOutCubic(activeProgress01) * 100); }
+    else if (c.kind === 'skipped') { cardCls += 'queued'; chkCls = 'idle'; chkTxt = '↷'; bodyHtml = `<span class="hero-num">Skip</span><span class="hero-unit">rule</span>`; mStatus = 'Skip'; ledPct = 0; }
+    else if (c.kind === 'missed') { cardCls += 'missed'; chkCls = 'bad'; chkTxt = '!'; bodyHtml = `<span class="hero-num">Miss</span><span class="hero-unit">gap</span>`; mStatus = 'Miss'; ledCls = 'bad'; }
+    else if (c.id === 'review' && run.total_findings > 0) { bodyHtml = `<span class="hero-num">${run.total_findings}</span><span class="hero-unit">items</span>`; mStatus = `${run.total_findings}f`; ledCls = (run.worst==='major'||run.worst==='blocker')?'warn':'ok'; }
+    else if (loops > 0) { bodyHtml = `<span class="hero-num">${loops}</span><span class="hero-unit">loops</span>`; mStatus = `+${loops}↺`; ledCls = 'warn'; }
+    else if (c.id === 'open-pr' && run.prs.length) { bodyHtml = `<span class="hero-num">${run.prs.length}</span><span class="hero-unit">PR${run.prs.length>1?'s':''}</span>`; mStatus = `${run.prs.length} PRs`; }
+    else { bodyHtml = `<span class="hero-num">OK</span><span class="hero-unit">done</span>`; }
+    document.getElementById(`card-st-${c.id}`).className = `stage-card ${cardCls.trim()}`;
+    const chk = document.getElementById(`chk-st-${c.id}`); chk.className = `chk ${chkCls}`; chk.textContent = chkTxt;
+    const body = document.getElementById(`body-st-${c.id}`); if (body.innerHTML !== bodyHtml) body.innerHTML = bodyHtml;
+    document.getElementById(`cap-st-${c.id}`).className = `led-capsule ${ledPct===0?'empty':''}`;
+    const fill = document.getElementById(`fill-st-${c.id}`); fill.className = `led-fill ${ledCls}`; fill.style.width = `${ledPct}%`;
+    document.getElementById(`m-card-st-${c.id}`).className = `stage-card ${cardCls.trim()}`;
+    const mChk = document.getElementById(`m-chk-st-${c.id}`); mChk.className = `chk ${chkCls}`; mChk.textContent = chkTxt;
+    const mSt = document.getElementById(`m-status-st-${c.id}`); mSt.className = isAct ? 'live-text' : 'hero-unit'; mSt.textContent = mStatus;
+    document.getElementById(`m-cap-st-${c.id}`).className = `led-capsule ${ledPct===0?'empty':''}`;
+    const mFill = document.getElementById(`m-fill-st-${c.id}`); mFill.className = `led-fill ${ledCls}`; mFill.style.width = `${ledPct}%`;
+  });
+
+  const writingTargets = new Set(activeMeta && activeCol.kind === 'ran' ? activeMeta.writes : []);
+  const hasMissedReview = cols.some(c => c.id === 'review' && c.kind === 'missed') && doneCount >= cols.length;
+  FOLDER_DEFS.forEach(fd => {
+    const st = harnessState[fd.id], isWriting = writingTargets.has(fd.id), isEmpty = st.writes === 0 && !isWriting, isAlert = fd.id === 'h-rev' && hasMissedReview && !isWriting;
+    const isSel = inspectedTarget?.kind === 'folder' && inspectedTarget?.id === fd.id;
+    const cls = (isSel ? 'selected ' : '') + (isWriting ? 'writing' : isAlert ? 'alert' : isEmpty ? 'empty' : '');
+    const countTxt = st.writes === 0 ? 'empty' : `${st.writes}w`, linesKey = `${st.writes}:${isAlert}`;
+    ['', 'm-'].forEach(pfx => {
+      const card = document.getElementById(`${pfx}card-${fd.id}`);
+      if (!card) return;
+      card.className = `folder ${cls.trim()}`;
+      document.getElementById(`${pfx}writes-${fd.id}`).textContent = countTxt;
+      if (prevHarnessWrites[`${pfx}${fd.id}`] !== linesKey) {
+        prevHarnessWrites[`${pfx}${fd.id}`] = linesKey;
+        document.getElementById(`${pfx}lines-${fd.id}`).innerHTML = st.lines.length
+          ? st.lines.slice(0,2).map((ln, i) => `<li class="${i?'old':''}">${esc(ln)}</li>`).join('')
+          : `<li class="old">${isAlert ? 'No review ran' : 'Not created yet'}</li>`;
+      }
+    });
+  });
+  renderDrawer();
+  updateWires(activeProgress01);
+}
+
+function stageDurationMs(col) { return (col.kind === 'ran' ? 1100 : 350) / speed; }
+
+function tickFrame(now) {
+  if (phase !== 'running') return;
+  const run = DATA.runs[runIdx], col = cols[activeIdx];
+  if (!col) { phase = 'idle'; activeIdx = -1; updateAllStates(1); return; }
+  stageElapsed = now - stageStartTs;
+  const p = Math.min(1, stageElapsed / stageDurationMs(col));
+  if (p >= 1) {
+    doneCount = activeIdx + 1;
+    if (hasPauseGate(run, col) && !approvedGates.has(col.id)) { phase = 'paused_gate'; stopLoop(); updateAllStates(1); return; }
+    activeIdx++;
+    if (activeIdx >= cols.length) { phase = 'idle'; activeIdx = -1; stopLoop(); updateAllStates(1); return; }
+    stageStartTs = now; stageElapsed = 0; updateAllStates(0);
+  } else {
+    const pct = Math.round(easeOutCubic(p) * 100);
+    const fill = document.getElementById(`fill-st-${col.id}`), mFill = document.getElementById(`m-fill-st-${col.id}`);
+    if (fill) fill.style.width = `${pct}%`; if (mFill) mFill.style.width = `${pct}%`;
+    document.getElementById('scrub-fill').style.width = `${(((doneCount + p) / Math.max(1, cols.length)) * 100).toFixed(1)}%`;
+    updateWires(p);
+  }
+  rafId = requestAnimationFrame(tickFrame);
+}
+
+function startStageAnimation(nowOffset = 0) { stopLoop(); phase = 'running'; stageStartTs = performance.now() - nowOffset; updateAllStates(0); rafId = requestAnimationFrame(tickFrame); }
+
+function togglePlay() {
+  if (phase === 'running') { stopLoop(); phase = 'paused_user'; updateAllStates(Math.min(1, stageElapsed / stageDurationMs(cols[activeIdx]||{kind:'ran'}))); return; }
+  if (phase === 'paused_user') { startStageAnimation(stageElapsed); return; }
+  if (phase === 'paused_gate') { mountRun(); return; }
+  activeIdx = 0; doneCount = 0; stageElapsed = 0; approvedGates = new Set(); prevHarnessWrites = {};
+  startStageAnimation(0);
+}
+
+function toggleSpeed() { speed = speed === 1 ? 2 : 1; document.getElementById('speed-btn').textContent = `${speed}×`; }
+
+function onGateClick(stageId, kind) {
+  if (kind === 'end_wait' && phase === 'idle') { selectInspect('folder', 'h-prs'); return; }
+  if (phase !== 'paused_gate') return;
+  approvedGates.add(stageId); activeIdx++; stageElapsed = 0;
+  if (activeIdx >= cols.length) { phase = 'idle'; activeIdx = -1; updateAllStates(1); }
+  else startStageAnimation(0);
+}
+
+function scrubClick(ev) {
+  const rect = ev.currentTarget.getBoundingClientRect();
+  const idx = Math.min(cols.length - 1, Math.floor(Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)) * cols.length));
+  stopLoop(); doneCount = idx + 1; activeIdx = idx >= cols.length - 1 ? -1 : idx + 1;
+  phase = idx >= cols.length - 1 ? 'idle' : 'paused_user'; stageElapsed = 0;
+  approvedGates = new Set(cols.slice(0, idx + 1).map(c => c.id)); prevHarnessWrites = {};
+  updateAllStates(0);
+}
+
+function selectIndex(idx) { runIdx = Math.max(0, Math.min(DATA.runs.length - 1, idx)); document.getElementById('run-select').selectedIndex = runIdx; mountRun(); }
+function stepRun(delta) { selectIndex(runIdx + delta); }
+
+init();
+</script>
+</body>
+</html>
