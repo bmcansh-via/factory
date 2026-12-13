@@ -93,11 +93,10 @@ class SkillText(unittest.TestCase):
         start = skill.split("## Start", 1)[1].split("\n## ", 1)[0]
         for token in (
             "`delegate_task`",
+            '`isolation: "worktree"`',
             "`target.projectId`",
-            "`t3_thread_launch`",
-            '`workspaceStrategy: {type: "worktree"',
-            "`delegatedFrom`",
-            "`t3_thread_wait`",
+            "`git worktree`",
+            "nested children",
         ):
             self.assertIn(token, start)
 

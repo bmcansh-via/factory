@@ -52,9 +52,9 @@ make "start an orchestrator" the default across all harnesses, add a line to you
 `CLAUDE.md` (and `.agents/rules/factory.md` with `trigger: always_on` for Antigravity), for example:
 *For a multi-stage task, follow the `factory` skill and `factory.yml`.*
 
-The orchestrator starts with `delegate_task` in T3 Code (any provider; same-project workers are its
-children, and cross-project worktree workers use `t3_thread_launch`), the `Agent` tool in plain
-Claude Code, `spawn_agent` in plain Codex, or `invoke_subagent` in plain Antigravity.
+The orchestrator starts with `delegate_task` in T3 Code (any provider; workers are its children),
+the `Agent` tool in plain Claude Code, `spawn_agent` in plain Codex, or `invoke_subagent` in plain
+Antigravity.
 
 ## Configure it for a project
 
