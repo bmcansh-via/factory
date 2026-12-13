@@ -103,3 +103,11 @@ class SkillText(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_local_definition_is_pinned_by_hash(self):
+        skill = (REPO / "skills" / "factory" / "SKILL.md").read_text()
+        self.assertIn("~/.claude/factory/<project>.factory.yml", skill)
+        extending = skill.split("## Extending", 1)[1]
+        for text in ("**Local definition.**", "definition=local:<project>@<sha256 of that copy>",
+                     "each `repos[].path` absolute", "`definition: changed since <sha7> (local file differs)`"):
+            self.assertIn(text, extending)
