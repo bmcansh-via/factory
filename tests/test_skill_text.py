@@ -72,6 +72,34 @@ class SkillText(unittest.TestCase):
         self.assertIn("AGENTS.md", skill)
         self.assertIn(".agents/rules/factory.md", skill)
 
+    def test_t3_sender_check_accepts_question_card_answers(self):
+        skill = (REPO / "skills" / "factory" / "SKILL.md").read_text()
+        gates = skill.split("**Human gates**", 1)[1].split("\n- **", 1)[0]
+        for token in (
+            "`t3_thread_read`",
+            "`sourceThreadId`",
+            "`type: user_message`",
+            '`createdBy: "user"`',
+            '`view: "activity"`',
+            "`type: user_input_request`",
+            '`status: "completed"`',
+            "`null`",
+            '`"agent"`',
+        ):
+            self.assertIn(token, gates)
+
+    def test_t3_cross_project_worktree_dispatch(self):
+        skill = (REPO / "skills" / "factory" / "SKILL.md").read_text()
+        start = skill.split("## Start", 1)[1].split("\n## ", 1)[0]
+        for token in (
+            "`delegate_task`",
+            '`isolation: "worktree"`',
+            "`target.projectId`",
+            "`git worktree`",
+            "nested children",
+        ):
+            self.assertIn(token, start)
+
 
 if __name__ == "__main__":
     unittest.main()
